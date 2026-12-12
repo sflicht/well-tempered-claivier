@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Clock and the Moth · The Well-Tempered clAIvier</title>
+<style>
+@font-face{font-family:Book;src:url("data:font/woff;base64,%ROMAN%")}@font-face{font-family:Slant;font-style:italic;src:url("data:font/woff;base64,%ITALIC%")}
+*{box-sizing:border-box} :root{color-scheme:dark;--g:#ebc385;--w:#f4edd9;--h:#9cd9d1;--m:#a1b5b4;--r:#303f46;--bg:#0a141c}
+html{min-height:100%;background:#071016}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 18% 0%,#14262f,#0a151e 50%,#081218 98%);font:14px/1.35 system-ui,sans-serif;color:var(--w)}
+main{margin:auto;max-width:min(1480px,calc(179vh + 120px));padding:0 clamp(18px,4vw,64px) 24px}
+button,select{color:inherit;font:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+button:hover,button:focus-visible{color:#fff}button:focus-visible,input:focus-visible{outline:2px solid var(--h);outline-offset:3px}
+h1,h2,p{margin:0;font-weight:400}h1,h2{font:normal 31px/1 Book,Georgia,serif}i,.italic{font:italic 21px/1.1 Slant,Georgia,serif}
+.row{display:flex;align-items:center;gap:14px}header{padding:22px 0 20px;justify-content:space-between;border-bottom:1px solid var(--r)}
+.logo{width:38px;stroke:var(--g);stroke-width:1.2;fill:none}.caps{font:500 10px/1.5 system-ui;letter-spacing:.18em;text-transform:uppercase;color:var(--m)}
+header .caps{color:var(--g)}#about{font:italic 19px Slant,Georgia;display:flex;gap:10px;align-items:center}
+.content{display:grid;grid-template-columns:minmax(0,1fr) 298px;gap:clamp(25px,3.2vw,55px);margin:26px auto 0}
+.playfield{position:relative;min-width:0}.screen{position:relative;background:#060e18;aspect-ratio:16/9;overflow:hidden}
+canvas{display:block;width:100%;height:100%}#painting{position:absolute;inset:0;cursor:pointer}
+#expand{position:absolute;bottom:10px;right:10px;background:#0815239e;display:grid;place-content:center;padding:9px;border-radius:50%;color:#effff7ba}
+svg:not(.logo){width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+header svg:not(.logo){width:15px;height:15px}
+.right{display:flex;flex-direction:column;gap:21px;min-width:0}
+h2{font-size:32px;margin:3px 0 9px}#subhead{color:var(--g)}.right p{color:#b0c2c5;font-size:13px;line-height:1.6}
+.choices{display:flex;flex-direction:column;gap:0;border-top:1px solid var(--r)}
+.choice{display:flex;align-items:center;text-align:left;gap:16px;min-height:63px;border-bottom:1px solid var(--r);color:var(--m)}
+.choice span{font:normal 25px/1.1 Book,Georgia}.choice small{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums;letter-spacing:.05em}
+.choice:before{content:'';width:10px;height:10px;border:1px solid var(--r);border-radius:50%;margin-left:4px}
+.choice[aria-pressed=true]{color:var(--g)}.choice[aria-pressed=true]:before{background:currentColor;border-color:var(--bg);box-shadow:0 0 0 1px currentColor}
+#soloM[aria-pressed=true]{color:var(--h)}
+.toggle{display:flex;gap:2px;border:1px solid var(--r);padding:3px;border-radius:4px;margin-top:9px}
+.toggle button{font:500 12px system-ui;flex:1;color:#adc1bd;padding:9px 2px;border-radius:2px}.toggle button[aria-pressed=true]{background:#293b41;color:var(--w)}
+#coda{border:1px solid #564b3d;width:43px;height:43px;border-radius:50%;font:17px Book,Georgia;color:var(--g);flex-shrink:0}
+.return{display:flex;align-items:center;gap:13px;margin-top:auto;padding-top:14px}
+#secretText{color:var(--g);font:italic 20px Slant,Georgia;text-align:left}
+.transport{margin:9px auto 0}.times{display:flex;align-items:center;gap:13px;color:var(--m);font-variant-numeric:tabular-nums;font-size:12px}
+.rail{position:relative;flex:1;height:48px}#path{position:absolute;inset:0;pointer-events:none}#seek{position:absolute;inset:0;width:100%;height:100%;cursor:pointer;margin:0;opacity:0}
+.rail:focus-within{outline:1px solid var(--g)}.controls{justify-content:space-between;gap:7px}.controls button{display:grid;place-items:center;min-height:40px;min-width:31px}
+#play{width:54px;height:54px;border-radius:50%;background:var(--w);color:#10262b}
+#play svg{fill:currentColor;width:23px;height:23px}
+.controls .group{gap:12px}.controls .toggle{margin:0;min-width:182px}.controls .toggle button{min-height:31px;padding:6px 14px}.controls .row>button[aria-pressed=true]{color:var(--g)}
+#speed{font:14px system-ui;color:var(--m);padding:5px}.position{font:italic 19px Slant,Georgia;color:var(--m)}
+.sections{margin-top:28px;border-top:1px solid var(--r);padding-top:16px}
+.sections .caps{margin-bottom:10px;justify-content:space-between}
+#scenes{display:grid;grid-template-columns:repeat(5,1fr);gap:0px 24px}
+#scenes button{display:flex;align-items:baseline;gap:10px;color:#bfcecc;text-align:left;padding:9px 0;min-width:0;font:20px/1.12 Book,Georgia}
+#scenes button.active,#scenes button:hover{color:var(--g)}#scenes small{font:11px system-ui;color:#8ba1a6;font-variant-numeric:tabular-nums}
+#scenes .active small{color:var(--g)}
+#notice{color:var(--g);font-size:13px;margin-top:12px}
+dialog{border:1px solid #565546;background:#101f28;color:var(--w);width:min(530px,95vw);padding:28px 34px;max-height:88vh;line-height:1.55}
+dialog a{color:var(--g)}dialog p{margin:14px 0;color:#d2dcda}dialog i{font-size:19px}dialog::backdrop{background:#000a}dialog pre{white-space:pre-wrap;font:12px/1.5 monospace}#close{float:right;font:30px Book,Georgia}
+[hidden]{display:none!important}
+.big{overflow:hidden}.big .playfield{position:fixed;inset:0;background:#040b12;z-index:5;display:grid;align-content:center;justify-items:center;gap:5px}
+.big .screen,.big .transport{width:min(100vw,calc((100dvh - 126px) * 16 / 9))}.big .transport{padding:0 12px;margin:0;width:min(96%,1050px)}
+@media(max-width:1150px){.content{grid-template-columns:minmax(0,1fr) 246px}.choice{min-height:54px}.right{gap:15px}#scenes{grid-template-columns:repeat(3,1fr)}.position{display:none}h2{font-size:28px}}
+@media(max-width:860px){.content{display:flex;flex-direction:column;gap:23px;margin-top:18px}.right{display:grid;grid-template-columns:1fr 1fr;column-gap:26px;align-items:center}.return{margin-top:0;grid-column:2;padding:0}.choices{grid-column:1;grid-row:1/4}.return{display:flex}#subhead{display:none}h2{margin:0 0 6px 0}header{padding:15px 0}#scenes{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:570px){.project{display:none}h1{font-size:24px}header .row{gap:8px}.logo{width:31px}#about{font-size:17px}.controls .group{gap:1px}#play{width:45px;height:45px}#speed{font-size:12px;padding:1px}.right{column-gap:16px;gap:13px}#summary{grid-column:1/-1;grid-row:1}h2{font-size:29px}.choices{grid-row:2/4}.choice{gap:9px}.choice span{font-size:22px}.choice small{font-size:11px}.choice:before{width:7px;height:7px}.toggle button{font-size:11px}.controls .toggle{min-width:0}.controls .toggle button{font-size:11px;min-height:28px;padding:4px 7px}.return{gap:9px}#coda{width:36px;height:36px}#secretText{font-size:17px}.screen{margin:0 -12px}#scenes{column-gap:15px}#scenes button{font-size:17px;gap:6px}#expand{padding:6px;bottom:5px;right:5px}#expand svg{width:16px;height:16px}.big .screen{margin:0}#measure{display:none}.caps{font-size:9px}.sections{margin-top:20px}}
+@media(max-width:398px){.controls{flex-wrap:wrap}.controls .toggle{order:5;min-width:100%;margin-top:6px}.choice small{display:none}#scenes{grid-template-columns:1fr}.big .screen{width:min(100vw,calc((100dvh - 180px) * 16 / 9))}}
+@media(max-width:860px){.right.encore .return{grid-column:auto}.right.encore #summary{grid-row:1/3}.right.encore .return,.right.encore #tone{grid-column:2}}@media(max-width:570px){.right.encore #summary{grid-row:1}.right.encore #tone{grid-column:1}}
+
+#parts{position:absolute;inset:9% 0 4% 0;display:grid;grid-template-rows:repeat(4,1fr)}
+#parts button{position:relative}#parts button:focus-visible{outline-offset:-4px}
+#parts button:hover{background:#cefcff08}
+#hint{font-size:13px;color:#aac2c0;text-align:center;padding-top:8px}
+#hint button{color:var(--g);margin-left:14px;text-decoration:underline;text-underline-offset:4px}
+.big #hint{display:none}
+@media(min-width:399px) and (max-width:570px){.controls .group{gap:4px}}
+</style>
+</head>
+<body>
+<main><header class="row">
+<div class="row"><svg class="logo" viewBox="0 0 48 48"><circle cx="24" cy="24" r="19"/><circle cx="24" cy="24" r="15"/><path d="M24 1V47M1 24H47M8 8L40 40M40 8L8 40M24 9L28 20L39 24L28 28L24 39L20 28L9 24L20 20Z" fill="#13232d"/><circle cx="24" cy="24" r="3" fill="#eac586"/></svg><div><div class="caps project">The Well-Tempered clAIvier</div><h1 id="title">The Clock and the Moth</h1></div></div>
+<button id="about">Notes <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 11v6m0-10v.5"/></svg></button>
+</header>
+<div class="content">
+<div class="playfield">
+<div class="screen">
+<canvas id="painting" width="1280" height="720" role="img" aria-label="A luna moth and a clock, animated by the keyboard parts"></canvas>
+<div id="parts" role="group" aria-label="Bring a part forward" hidden><button></button><button></button><button></button><button></button></div>
+<button id="expand" aria-label="Expand picture" title="Expand · F"><svg viewBox="0 0 24 24"><path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"/></svg></button>
+</div>
+<div class="transport">
+<div id="hint" hidden><span id="action"></span><button id="resetVoice" hidden>All voices</button></div>
+<div class="times"><span id="now">0:00</span><div class="rail"><canvas width="1600" height="90" id="path"></canvas><input id="seek" type="range" min="0" max="100000" step="1" value="0" aria-label="Position"></div><span id="end">2:57</span></div>
+<div class="controls row">
+<div class="row group">
+<button id="back" aria-label="Previous passage" title="Previous passage"><svg viewBox="0 0 24 24"><path d="M5 4V20M20 5L8 12L20 19Z" fill="currentColor"/></svg></button>
+<button id="play" aria-label="Play" title="Play · Space"><svg viewBox="0 0 24 24"><path id="symbol" d="M6 4L20 12L6 20Z"/></svg></button>
+<button id="next" aria-label="Next passage" title="Next passage"><svg viewBox="0 0 24 24"><path d="M19 4V20M4 5L16 12L4 19Z" fill="currentColor"/></svg></button>
+</div>
+<span id="measure" class="position"></span>
+<div class="toggle"><button id="film" aria-pressed="true">Film</button><button id="lines" aria-pressed="false">Voices</button></div>
+<div class="row group">
+<button id="loop" aria-label="Loop passage" title="Loop passage · L" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M6 6H17Q21 6 21 10V13M15 2L19 6L15 10M18 18H7Q3 18 3 14V11M9 14L5 18L9 22"/></svg></button>
+<select id="speed" aria-label="Speed"><option value=".5">½×</option><option value=".75">¾×</option><option value=".9">0.9×</option><option value="1" selected>1×</option><option value="1.15">1.15×</option></select>
+</div></div>
+</div>
+</div>
+<aside class="right">
+<div id="summary"><div id="subhead" class="caps">D minor &nbsp;·&nbsp; 80 bars</div><h2 id="screenTitle">Two inventions</h2>
+<p id="blurb">One bar, six eighth notes. The clock counts in twos and the moth in threes. Switch between them as they play.</p></div>
+<div class="choices" id="mix" aria-label="Listen to">
+<button id="both" class="choice" aria-pressed="true"><span>Together</span><small>2 + 2</small></button>
+<button id="soloC" class="choice" aria-pressed="false"><span>The clock</span><small>6/8</small></button>
+<button id="soloM" class="choice" aria-pressed="false"><span>The moth</span><small>3/4</small></button>
+</div>
+<div id="tone"><div class="caps" id="cast">Keyboards</div><div class="toggle"><button id="quill" aria-pressed="true">Quill &amp; grand</button><button id="piano" aria-pressed="false">Two grands</button></div></div>
+<div class="return"><button id="coda" title="Turn the dial" aria-label="The thirteenth hour">XIII</button><button id="secretText">One more hour</button></div>
+</aside>
+</div>
+<div id="notice" role="status"></div>
+<section class="sections"><div class="caps row"><span>Passages</span><span id="repeat"></span></div><div id="scenes"></div></section>
+</main>
+<dialog id="notes"><button id="close" aria-label="Close notes">×</button>
+<h2>Two inventions</h2>
+<p>Listen to the first four bars. The clock gives its six notes to the moth, which answers with a fifth and a semitone from Fugue VIII. Now follow the bass. By the middle of the piece, it has convinced the other players to try the clock’s tune.</p>
+<p>When the clock stops, the two lines left are the moth’s. The last time the clock chimes, the moth has already come to rest. Try the dial marked <i>XIII</i>.</p>
+<p>Switch to <i>Voices</i> for a pitch map. The two upper rows belong to the moth, the two lower ones to the clock. Each has its own vertical range. Tap a line to bring it close. Tap it again to return to your seat. The lit beads show how the players divide the same bar. Slower speeds lower the pitch.</p>
+<p>Space starts or pauses. The arrow keys move five seconds. Use 1, 2 and 3 for both players, clock and moth. V changes the picture, L repeats a passage and F expands the stage.</p>
+<p>New music and drawings by OpenAI Codex for Sam. Part of <a href="https://github.com/sflicht/well-tempered-claivier/tree/ink-and-air/ink-and-air/lantern">The Well-Tempered clAIvier</a> after Sam and Claude, with an allusion to J. S. Bach, BWV 853.</p>
+<p>Grand based on Alexander Holm’s Salamander Grand Piano V3, retuned, voiced and mixed under <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. The harpsichord and viols are synthesized.</p>
+<details><summary>Type · Cormorant Garamond</summary><pre>%LICENSE%</pre></details>
+</dialog>
+<script>const piece=%SCORE%, hymn=%HOUR%;</script>
+<script>%CLOCK%</script><script>%MOTH%</script><script>%STAGE%</script><script>%CHIMES%</script><script>%VOICES%</script>
+<script type="application/json" id="assets">%AUDIO%</script><script>%ROOM%</script>
+</body></html>
