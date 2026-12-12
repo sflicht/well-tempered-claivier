@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Ink &amp; Air   ·   The Well-Tempered clAIvier</title>
+<style>
+:root{--gold:#edc58e;--white:#efece2;--cyan:#92d3d2;--muted:#a0acbc;--base:#080f19;--line:#263442;--panel:#101c2a;--serif:'Ivy',Georgia,'Times New Roman',serif;--sans:system-ui,-apple-system,'Segoe UI',sans-serif}
+@font-face{font-family:Ivy;src:url('type/Roman.ttf')}@font-face{font-family:Ivy;font-style:italic;src:url('type/Italic.ttf')}
+*{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--white);font:15px/1.57 var(--sans);font-weight:400}
+header,main,footer{width:min(1490px,94%);margin:auto}header{display:flex;justify-content:space-between;align-items:center;gap:25px;padding:20px 0 15px}header a{font:italic 43px/1 var(--serif);color:inherit;text-decoration:none}
+#brand{display:flex;gap:24px;align-items:center}#brand span,small,.tiny{font:12px/1.4 ui-monospace,Menlo,monospace;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+button,select{cursor:pointer;color:inherit;background:transparent;border:1px solid var(--line);padding:8px 14px;border-radius:6px;font:inherit;font-size:14px;line-height:1.35}
+select{background:#0d1824;max-width:100%}button:disabled{opacity:.35;cursor:default}button:hover:enabled,select:hover{border-color:var(--gold);color:var(--gold)}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.flex,.tabs,.buttons{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tabs{gap:0}.tabs button{border-radius:0;padding:8px 14px}.tabs button+button{margin-left:-1px}.tabs button:first-child{border-radius:6px 0 0 6px}.tabs button:last-child{border-radius:0 6px 6px 0}
+button[aria-pressed=true]{background:#253844;color:#d4f4ef;border-color:#3c626c;z-index:1}
+#ed button{min-width:94px;font:italic 25px/1 var(--serif);padding:8px 20px}#ed button[aria-pressed=true],button.main{background:var(--gold);color:#111b24;border-color:var(--gold)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;border-block:1px solid var(--line);gap:0}
+#room{min-width:0;position:relative;padding:16px 19px 18px 0;display:flex;flex-direction:column;justify-content:center}
+#stage{position:relative;background:#050914;cursor:pointer;overflow:hidden;border-radius:5px}
+canvas{width:100%;height:auto;aspect-ratio:16/9;display:block}
+#poster{position:absolute;inset:0;background:linear-gradient(90deg,#050910db,transparent 74%);display:flex;justify-content:center;flex-direction:column;padding:6%}
+#poster small{color:var(--gold)}#poster h1{font:italic clamp(62px,8vw,138px)/1 var(--serif);margin:16px 0}
+#poster p{max-width:36ch;margin:.2em 0 2em;font-size:clamp(15px,1.34vw,23px);color:#d7dde1}
+#poster button{align-self:flex-start;padding:12px 24px;font-weight:600}#poster button:hover,.main:hover:enabled{color:#111;background:#ffe4bb}
+#modes{justify-content:space-between;margin:14px 0 0;gap:12px}#modes button{font-size:13px}#voice{font-size:13px;max-width:209px}
+#transport{display:grid;gap:14px;grid-template-columns:auto minmax(40px,1fr) auto;align-items:center;margin-top:14px}.buttons{flex-wrap:nowrap}.buttons button{padding:8px 12px;font-size:16px;min-height:40px}.buttons button#play{min-width:82px;font-size:14px}.buttons button#play:hover{color:#152318}
+#clock{font:13px/1 ui-monospace,Menlo,monospace;color:var(--muted);white-space:nowrap}.timebar{position:relative;display:flex;align-items:center;height:28px}
+input#seek{position:relative;z-index:2;accent-color:var(--gold);cursor:pointer;width:100%;margin:0}#division{height:23px;width:2px;background:var(--cyan);position:absolute;top:3px;z-index:3;pointer-events:none}
+aside{padding:17px 0 13px 16px;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;position:relative}
+#program{width:100%}#list{overflow:auto;scrollbar-color:#456077 transparent;scrollbar-width:thin;position:absolute;inset:67px 0 14px 16px}
+#list button{border-width:0 0 1px 0;border-radius:0;display:grid;grid-template-columns:39px 1fr auto;text-align:left;width:100%;padding:10px 7px;align-items:center;gap:4px}
+#list button span:first-child,#list small{font:12px ui-monospace,monospace;letter-spacing:0;color:var(--muted)}#list button span:nth-child(2){font:21px var(--serif)}
+#list button.active{background:#172c36;border-color:#38515e;color:var(--gold)}#list button.active span:first-child{color:var(--gold)}
+#list .group{font-size:11px;letter-spacing:.19em;text-transform:uppercase;color:var(--cyan);padding:17px 7px 7px}#list .group:first-child{padding-top:5px}
+#detail{display:grid;grid-template-columns:.93fr 1.07fr;gap:6vw;padding:26px 0 34px;min-height:196px}
+h2,h3,p{margin:0}h2,h3{font:35px/1.08 var(--serif)}h3{font-size:27px}#detail h2{margin:8px 0}#detail p,footer p,#help{color:#b8c3cc;max-width:67ch}
+#detail small{color:var(--gold)}#marks{padding:8px 0}#marks button{border:0;color:var(--cyan);padding:4px 10px 5px 0;font-size:14px;text-decoration:underline;text-underline-offset:4px}
+#marks button:hover{color:#f6dbad}footer{border-top:1px solid var(--line);padding:23px 0 54px;color:var(--muted);font-size:14px}
+#help{margin-top:10px;font-size:13px;max-width:90ch}#notice:not(:empty){color:var(--gold);padding-top:10px}footer a{color:var(--cyan)}summary{cursor:pointer;color:var(--white)}details p{padding:10px 0}
+#room:fullscreen,body.big #room{background:#050b14;justify-content:center;padding:0 1.5vw;inset:0;position:fixed;z-index:9;height:100dvh;max-width:none}
+body.big{overflow:hidden}body.big #stage,#room:fullscreen #stage{width:min(97vw,(100dvh - 134px)*16/9);align-self:center}
+[hidden]{display:none!important}.mobile{display:none}
+@media(max-width:1080px){.layout{grid-template-columns:minmax(0,1fr) 231px}#list button{grid-template-columns:33px 1fr auto;gap:2px}#list button span:nth-child(2){font-size:18px}.tabs button,#modes button{padding:7px 10px}.flex{gap:6px}#brand span{max-width:210px}#voice{max-width:155px}}
+@media(max-width:875px){.layout{display:flex;flex-direction:column}#room{padding:12px 0 15px}header{padding:14px 0;gap:8px}header a{font-size:35px}#brand span{display:none}aside{border-left:0;border-top:1px solid var(--line);padding:11px 0;display:grid;grid-template-columns:1fr 1fr;gap:10px}#list{display:none}.mobile{display:block;min-width:0}#program{min-width:0}#detail{display:block}#detail>div+div{margin-top:21px}#poster p{margin:.2em 0 1em}#poster h1{font-size:62px}#modes{gap:8px}#modes .flex{flex-wrap:wrap}}
+@media(max-width:610px){#ed button{font-size:21px;min-width:62px;padding:8px 12px}#brand a{font-size:33px}header>.flex>button{display:none}#poster h1{font-size:46px;margin:7px 0}#poster p{font-size:13px;max-width:28ch}#poster small{font-size:10px}#poster button{padding:8px 13px;font-size:13px}#clock{font-size:11px}#transport{gap:7px;grid-template-columns:auto 1fr}#clock{display:none}.buttons{gap:4px}.buttons button{padding:5px 8px;min-height:34px}.buttons button#play{min-width:58px}#modes button{font-size:12px}.tabs button,#modes button{padding:7px}#voice{max-width:119px}select{font-size:13px;padding:7px}#modes{margin-top:10px}#stage{border-radius:2px}body.big #stage,#room:fullscreen #stage{width:min(97vw,(100dvh - 168px)*16/9)}}
+</style></head><body>
+<header><div id="brand"><a href="#" id="home">Ink &amp; Air</a><span>The Well-Tempered clAIvier</span></div>
+<div class="flex"><button id="tour" title="A short guided tour">Highlights</button><div class="tabs" id="ed"><button id="ink">Ink</button><button id="air">Air</button></div></div></header>
+<main><div class="layout"><div id="room">
+<div id="stage"><canvas width="1440" height="810" aria-label="Musical picture, synchronized with the current performance"></canvas><div id="poster"><small>Two editions &nbsp; · &nbsp; Twenty-four keys</small><h1>Ink &amp; Air</h1><p>A piano, an imaginary orchestra and a score that learns to fly.</p><button class="main" id="start">Play from the beginning</button></div></div>
+<div id="transport"><div class="buttons"><button aria-label="Previous piece" id="prev">‹</button><button id="play" class="main">Play</button><button aria-label="Next piece" id="next">›</button></div><div class="timebar"><input type="range" id="seek" min="0" max="1000" step=".1" value="0" aria-label="Seek within recording"><span id="division"></span></div><span id="clock"></span></div>
+<div id="modes" class="flex"><div class="flex"><div class="tabs" id="views"><button id="Theatre">Theatre</button><button id="Roll">Piano roll</button><button id="Parts">Parts</button></div><button id="full">Expand</button></div>
+<div class="flex"><div class="tabs"><button id="pre">Prelude</button><button id="fug">Fugue</button></div><select id="voice" aria-label="Highlight one voice in the picture" title="Highlight a voice in the picture"></select><button id="hear" title="Hear a synthesized guide to the selected line">Solo</button></div></div>
+<div id="notice" role="status"></div></div>
+<aside><select id="program" aria-label="Select a programme"><option value="cycle">The complete book</option><option value="highlights">Highlights · 9 scenes</option><option value="concert">First concert · 10 pairs</option><option value="last">The final five</option><option value="appendix">Appendix &amp; extras</option></select><select class="mobile" id="mobile" aria-label="Select a recording"></select><div id="list"></div></aside></div>
+<div id="detail"><div><small id="signature"></small><h2 id="name"></h2><p id="note"></p></div><div><small>Jump to a musical event</small><div id="marks" class="flex"></div><p id="help"></p></div></div>
+</main>
+<footer><details id="guide"><summary>About these performances &amp; controls</summary>
+<p><strong>Ink</strong> is a reading at the piano. <strong>Air</strong> is an electronic ensemble with rewritten passages and an extra piece. Switch editions while listening. Both players follow the same score location, even when the tempos diverge. The vertical mark on the time bar indicates the fugue. Highlights plays extracts. Other programmes play complete pairs.</p>
+<p><strong>Theatre</strong> is a set of kinetic pictures. <strong>Piano roll</strong> shows pitch and length. <strong>Parts</strong> gives each player a separate lane. The voice menu brings one line forward visually. Solo plays that part on a simple electronic flute while the recording runs silently underneath. Select Ensemble to hear the full performance at the same point. Some parts have long rests. The next entrance button finds the next note.</p>
+<p>Press Space to play or pause, ← or → to move five seconds, V to change the view, I or A for the two editions and F to expand. Playback can also be controlled from the picture. If you prefer less motion, choose Piano roll or Parts.</p>
+<p>Music by Sam and Claude with material by J. S. Bach, John Bull and others credited in the <a href="https://github.com/sflicht/well-tempered-claivier/tree/c40ccf60" target="_blank" rel="noopener">original scores and notes</a>. New performances, score edits, the encore and visual theatre for this edition. Ink uses Tim Brechbill’s TimGM6mb with FluidSynth. Air is synthesized from individual notes. Its movement between channels is stereo. See the accompanying project notes for the cuts and instrumentation.</p>
+</details></footer>
+<script>
+/*THEATRE*/
+const library=/*LIBRARY*/;
+/*CONTROLS*/
+</script></body></html>
