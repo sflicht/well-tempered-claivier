@@ -1,30 +1,24 @@
-/* Render a chapter with no dependence on a running browser. */
-const fs=require('fs'),path=require('path'),{createCanvas}=require('@napi-rs/canvas');
-const theatre=require('../stage/theatre.js'),d=require('../stage/data.json');
-const [id,j,b,duration,first,last,w,h,fps]=process.argv.slice(2).map(Number);
-const m=d.air[id-1].m[j],canvas=createCanvas(w,h),g=canvas.getContext('2d');
-let j0=0;
-function draw(k){
- let u=k/fps,t=b+u;
- theatre.draw(g,w,h,m,t);
- let fade=Math.max(0,1-u/.52,1-(duration-u)/.65);
- g.save();g.fillStyle='#060b16';g.globalAlpha=Math.min(1,fade);g.fillRect(0,0,w,h);g.restore();
- if(first&&u<6){
-  let a=Math.min(1,u/.72,(6-u)/1.33);
-  g.save();g.scale(w/1440,h/810);g.textAlign='center';g.fillStyle='#081120';g.globalAlpha=a*.7;g.fillRect(0,0,1440,810);
-  g.globalAlpha=a;g.fillStyle='#fae7c1';g.font='italic 126px "Cormorant Garamond",Georgia,serif';g.fillText('Ink & Air',720,418);
-  g.fillStyle='#b4dadb';g.font='20px "DM Mono",monospace';g.fillText('T H E   W E L L - T E M P E R E D   c l A I v i e r',720,488);g.restore()
+const fs=require('fs'),{createCanvas}=require('@napi-rs/canvas'),art=require('../stage/scored.js'),book=require('../stage/data.json');
+const [ed,view,...opt]=process.argv.slice(2);
+const [no,start,frames,w,h,fps,first,last]=opt.map(Number);
+const m=book[ed][no-1].m[1],canvas=createCanvas(w,h),g=canvas.getContext('2d');
+const clip=x=>Math.min(1,Math.max(0,x));
+function draw(frame){
+ let s=frame/fps,remaining=(frames-frame)/fps;
+ art.draw(g,w,h,m,start+s,view);
+ g.save();g.scale(w/1440,h/810);g.fillStyle='#080d17';g.globalAlpha=clip(Math.max(1-s/.56,1-remaining/.7));g.fillRect(0,0,1440,810);
+ if(first&&s<4.7||last&&remaining<4.4){
+   let a=first?clip(Math.min(1,s/.7,(4.7-s)/1.56)):clip(Math.min(1,(4.4-remaining)/1.41,remaining/.7));
+   g.globalAlpha=.8*a;g.fillRect(0,0,1440,810);g.globalAlpha=a;g.textAlign='center';
+   g.fillStyle='#fbe2be';g.font='italic '+(first?138:70)+'px "Cormorant Garamond",serif';
+   g.fillText(first?'Ink & Air':'The Well-Tempered clAIvier',720,first?419:378);
+   g.fillStyle='#bdd9cd';g.font='21px "DM Mono",monospace';g.fillText(first?'T H E   S T O L E N   C R O W N':'Music by Sam and Claude  ·  after J. S. Bach',720,first?490:447);
+   if(last){g.fillStyle='#dfbe97';g.font='20px "DM Sans",sans-serif';g.fillText('Ink & Air     /     Six scenes from the living score',720,505)}
  }
- if(last&&duration-u<6){
-  g.save();g.scale(w/1440,h/810);g.textAlign='center';g.fillStyle='#080e19';g.globalAlpha=Math.min(1,(u-duration+6)/1.8);g.fillRect(0,0,1440,810);g.globalAlpha=Math.min(1,(u-duration+6)/2,(duration-u)/.78);
-  g.fillStyle='#fae7c1';g.font='italic 64px "Cormorant Garamond",Georgia,serif';g.fillText('The Well-Tempered clAIvier',720,371);
-  g.font='23px "DM Sans",sans-serif';g.fillStyle='#b9d8d8';g.fillText('Music by Sam and Claude, after J. S. Bach',720,445);
-  g.font='18px "DM Mono",monospace';g.fillStyle='#f4bd77';g.fillText('A I R    /    A   P E R F O R M A N C E   I N   L I G H T',720,514);g.restore()
- }
+ g.restore()
 }
+let j=0;
 function more(){
- while(j0<Math.round(duration*fps)){
-  draw(j0++);if(!process.stdout.write(canvas.data())){process.stdout.once('drain',more);return}
- }
+ while(j<frames){draw(j++);if(!process.stdout.write(canvas.data())){process.stdout.once('drain',more);return}}
 }
-more();
+more()

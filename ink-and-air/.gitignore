@@ -1,0 +1,17 @@
+/ink/
+/air/
+/garden/
+/rushes/
+/Ink-and-Air-Live.html
+/index.html
+/stage/scored.js
+/stage/data.json
+/stage/routes.json
+/code/engine
+/code/coda.json
+__pycache__/
+/checksums.txt
+/*.mp4
+/*.zip
+/tests/*.generated.html
+/node_modules/

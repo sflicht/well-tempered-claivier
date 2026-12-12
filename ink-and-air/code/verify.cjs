@@ -1,58 +1,192 @@
-const path=require('path'),fs=require('fs'),vm=require('vm'),assert=require('assert');
-const {createCanvas}=require('@napi-rs/canvas');
-const canvas=createCanvas(1440,810);
-const source=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
-let tags={},idmap={};
-class Node{
- constructor(id){this.id=id;this.children=[];this.style={};this.classList={toggle(){},add(){},remove(){},contains(){return false}};this.scrollTop=0;this.offsetTop=0;this.clientHeight=400;this.offsetHeight=30}
- append(c){this.children.push(c);if(c.id)tags[c.id]=c} add(c){this.append(c)}
- querySelector(k){if(k=='canvas')return canvas;throw Error(k)}
- replaceChildren(){this.children=[]}setAttribute(key,v){this[key]=v}
-}
-for(let id of source.matchAll(/\sid="([\w-]+)"/g))tags[id[1]]=new Node(id[1]);
-let document={getElementById:id=>tags[id],body:new Node('body'),createElement:k=>new Node(),querySelectorAll:k=>k==='#list button'?tags.list.children.filter(x=>x.id):[],addEventListener(){}};
-class Audio{
- constructor(){this.readyState=4;this.paused=true;this.currentTime=0;this.seeking=false}
- set src(s){this.currentTime=0;this._src=s}
- get src(){return this._src}
- pause(){this.paused=true}
- play(){this.paused=false;return Promise.resolve()}
-}
-class AC{
- constructor(){this.currentTime=0}
- resume(){}
- createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){},setTargetAtTime(){}},connect(){}}}
- createOscillator(){return {frequency:{},connect(){},start(){},stop(){}}}
-}
-const ctx={console,Audio,document,Option:Node,requestAnimationFrame(){return 1},cancelAnimationFrame(){},window:{AudioContext:AC},check:assert,buffer(){canvas.getContext('2d').getImageData(0,0,1,1)},exists:s=>fs.existsSync(path.join(__dirname,'..',s))};
-vm.runInNewContext(source.split('<script>')[1].split('</script>')[0]+String.raw`
-let tested=0,total=0,renders=0;
-for(let edition of ['ink','air']){
- flip(edition);programme('cycle');list();
- check(queue.length===(ed==='air'?29:28));
- for(let j=0;j<queue.length;j++){
-    load(j,true);audio.onloadedmetadata();check(exists(audio.src));check(idx===j);check(ed===edition);tested++;
-    for(let m of track.m){
-      total++;let base=m.pre?0:track.cut;
-      check(m.e.length>0);check(m.b[0]===0);
-      for(let i=1;i<m.b.length;i++)check(m.b[i]>m.b[i-1]);
-      for(let x of m.e)check(x[0]>=0&&x[1]>x[0]&&x[1]<m.duration+2&&x[4]<m.voices.length);
-      for(let [q,label] of m.cues)check(q>=0&&q<m.end&&Theatre.when(q,m.b)<m.duration,label);
-      setTime(base+.03);refresh();check(part===m);
-      for(let mode of views){
-       for(let k of [0,.047,.449,.5,.82,.989]){
-        Theatre.draw(g,1440,810,m,m.duration*k,mode,-1);renders++;buffer()
-       }
-      }
-      let a=m.e[Math.floor(m.e.length*.64)];setTime(base+(a[0]+a[1])*.5);refresh();selectVoice(a[4]);hear();schedule();
-      check(osc.length>0,m.title+' mid-note');hear();selectVoice(-1);check(!audio.muted);
-      if(track.no<29){let q=Theatre.at(local(),part.b);flip(ed==='air'?'ink':'air');audio.onloadedmetadata();check(Math.abs(q-Theatre.at(local(),part.b))<.003,m.title+' clock A/B');flip(edition);audio.onloadedmetadata()}
+'use strict';
+// Run from the album root with: node code/verify.cjs
+// This exercises the actual renderer and both score tables, without a DOM,
+// audio device, MP3s or browser. Hash comparisons are within the same run
+// so they don't require a particular system font or a saved golden image.
+const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
+const {performance} = require('node:perf_hooks');
+const {createCanvas} = require('@napi-rs/canvas');
+const start = performance.now();
+const theatre = require('../stage/scored.js');
+const book = require('../stage/data.json');
+const routes = require('../stage/routes.json');
+const modes = ['Theatre', 'Atlas', 'Roll', 'Parts'];
+const canvas = createCanvas(320, 180);
+const ctx = canvas.getContext('2d');
+const parts = new Map();
+const counts = {notes: 0, frames: 0, solos: 0, seeks: 0, clockChecks: 0};
+const close = (a, b, label) => {
+  if (Math.abs(a - b) < 1e-6) return;
+  assert.fail(label + ' expected ' + b + ', got ' + a);
+};
+
+function checkTrack(track, ed, no) {
+  assert.equal(track.ed, ed);
+  assert.equal(track.no, no);
+  assert.equal(track.m.length, no <= 24 ? 2 : 1);
+  assert(track.seconds > 0 && Number.isFinite(track.seconds));
+  assert.equal(track.cut, no <= 24 ? track.m[0].duration : 0);
+  close(track.m.reduce((sum, m) => sum + m.duration, 0), track.seconds, ed + no + ' duration');
+  for (const [index, m] of track.m.entries()) {
+    const {id, b, e, voices, end, duration} = m;
+    assert(id && !parts.has(id), 'Missing or duplicate movement ' + id);
+    parts.set(id, m);
+    assert.equal(m.no, no, id);
+    assert.equal(m.ed, ed, id);
+    assert.equal(m.pre, no <= 24 && index === 0, id);
+    assert(voices.length && e.length && m.bar > 0 && m.gain > 0 && Number.isFinite(m.gain), id);
+    assert.equal(b[0], 0, id);
+    assert.equal(b.length, 2 * end + 1, id + ' half-beat clock');
+    assert(b.at(-1) <= duration + .001, id + ' clock ends after the recording');
+    for (let i = 1; i < b.length; i++) {
+      assert(b[i] > b[i-1] && Number.isFinite(b[i]), id + ' non-increasing clock');
+      // Check exact table points and linear interpolation independently.
+      close(theatre.when(i / 2, b), b[i], id);
+      close(theatre.at((b[i-1] + b[i]) / 2, b), (i - .5) / 2, id);
+      counts.clockChecks += 2;
     }
- }
+    close(theatre.at(duration + 1, b), end, id + ' release');
+    close(theatre.when(-1, b), 0, id + ' before first beat');
+    for (const [beat, label] of m.cues) {
+      assert(beat >= 0 && beat < end && theatre.when(beat, b) < duration && label, id + ' invalid cue');
+    }
+    for (const [beat, i] of m.entries) {
+      assert(beat >= 0 && beat < end && voices[i], id + ' invalid entry');
+    }
+
+    const used = new Set();
+    let previous = 0;
+    for (const [k, note] of e.entries()) {
+      const [on, off, key, level, i, beat, length, flag, , stop, amp, pan] = note;
+      // A prelude may ring into its fugue, so compare gate releases against
+      // the complete pair. The next movement starts at the exact cut.
+      if (!(note.length === 13 && note.every(Number.isFinite) &&
+            on >= previous && on < duration && off > on &&
+            off <= (m.pre ? track.seconds : duration) + .001 &&
+            Number.isInteger(key) && key >= 0 && key <= 127 && level > 0 &&
+            Number.isInteger(i) && voices[i] && beat >= 0 &&
+            length > 0 && beat + length <= end + .001 && (flag === 0 || flag === 1) &&
+            Number.isInteger(stop) && stop >= 0 && stop <= 15 && amp > 0 && Math.abs(pan) <= 1)) {
+        assert.fail(id + ' malformed note ' + k + ' ' + JSON.stringify(note));
+      }
+      previous = on;
+      used.add(i);
+    }
+    assert.equal(used.size, voices.length, id + ' empty voice');
+    counts.notes += e.length;
+  }
 }
-for(let m of ['concert','last','appendix','highlights']){
- switchMode(m);audio.onloadedmetadata();
- for(let i=0;i<queue.length;i++){load(i,true);audio.onloadedmetadata();let [a,b]=cut(queue[i]);check(now()===a&&b>a);audio.currentTime=b-.012;tick(30);if(m==='highlights'&&i<queue.length-1)check(idx===i+1)}
+
+assert.equal(book.ink.length, 28);
+assert.equal(book.air.length, 30);
+for (const ed of ['ink', 'air']) {
+  book[ed].forEach((track, i) => checkTrack(track, ed, i===29?31:i + 1));
 }
-console.log({tested,total,renders});
-`,ctx,{filename:'Offline-player'});
+// Flip editions at fractional beats. The performance times are allowed to
+// differ, but the score location after both flips must be unchanged.
+book.ink.forEach((track, i) => track.m.forEach((ink, j) => {
+  const air = book.air[i].m[j];
+  assert.equal(ink.end, air.end, ink.id);
+  for (const ratio of [.0093, .4651, .9738]) {
+    const t = ink.b.at(-1) * ratio;
+    const other = theatre.when(theatre.at(t, ink.b), air.b);
+    close(theatre.when(theatre.at(other, air.b), ink.b), t, ink.id + ' edition switch');
+  }
+}));
+const paths = Array.from({length: 8}, (_, i) => i.toString(2).padStart(3, '0'));
+assert.deepEqual(Object.keys(routes).sort(), paths);
+for (const bits of paths) {
+  const route = routes[bits];
+  checkTrack(route, 'air', 30);
+  assert.equal(route.path, bits);
+  assert.deepEqual(route.m[0].forks, [...bits].map(Number));
+  assert.deepEqual(route.m[0].b, routes['000'].m[0].b, bits + ' incompatible clock');
+}
+assert.equal(parts.size, 114);
+
+function render(m, seconds, mode = 'Theatre', solo = -1, hud = 1) {
+  const label = [m.id, mode, seconds.toFixed(4), solo].join(' ');
+  try {
+    // Reuse the same target across seeks, changing scenes, voices and clocks.
+    const q = theatre.draw(ctx, canvas.width, canvas.height, m, seconds, mode, solo, hud);
+    close(q, theatre.at(seconds, m.b), label);
+    const pixels = canvas.data(); // force the native canvas to rasterize
+    const first = pixels.readUInt32LE(0);
+    let varied = false;
+    for (let n = 0; n < pixels.length; n += 4 * 73) {
+      if (pixels[n+3] !== 255) assert.fail('transparent background');
+      if (pixels.readUInt32LE(n) !== first) varied = true;
+    }
+    assert(varied, 'flat frame');
+    counts.frames++;
+    if (solo >= 0) counts.solos++;
+    return createHash('sha256').update(pixels).digest('hex');
+  } catch (err) {
+    err.message = label + ' ' + err.message;
+    throw err;
+  }
+}
+
+// At a mid-note instant check four different drawings and the selected
+// voice in each. Vary the distant seek between start and final release.
+const replay = [];
+for (const m of parts.values()) {
+  const note = m.e[Math.floor(m.e.length * .58)];
+  const at = (note[0] + Math.min(note[1], m.duration)) / 2;
+  const hashes = new Set();
+  for (const mode of modes) {
+    const hash = render(m, at, mode);
+    hashes.add(hash);
+    const solo = render(m, at, mode, note[4]);
+    if (mode === 'Parts' && m.voices.length > 1) {
+      assert.notEqual(solo, hash, m.id + ' unresponsive voice highlight');
+    }
+    render(m, (m.no + replay.length) % 2 ? m.duration - .005 : 0, mode, -1, 0);
+    replay.push({m, at, mode, hash});
+  }
+  assert.equal(hashes.size, modes.length, m.id + ' duplicate view');
+  assert.equal(m.lines.length, m.voices.length, m.id);
+  assert.equal(m.lines.flat().length, m.e.length, m.id);
+}
+// Revisit after Atlas cache eviction and unrelated scenes. Check exact
+// pixels, not only that the renderer can seek without throwing.
+for (const {m, at, mode, hash} of replay) {
+  assert.equal(render(m, at, mode), hash, m.id + ' ' + mode + ' changed after seeking');
+  counts.seeks++;
+}
+
+// Give the short-lived visual jokes and the finale's handoffs explicit coverage.
+for (const [no, beats] of [
+  [7, [107.9, 112.4, 181]], [8, [99, 106]], [11, [167, 169.5, 172.6, 231.8]],
+  [16, [26.5, 152, 238]], [18, [86, 262, 290]], [21, [222, 243, 251]],
+  [24, [171.5, 208, 211.5, 236, 244, 249]]
+]) {
+  for (const ed of ['ink', 'air']) {
+    const m = book[ed][no-1].m[1];
+    for (const beat of beats) render(m, theatre.when(beat, m.b));
+  }
+}
+
+for (const q of [1,23,33,42,48,56,77,84,98,107,118,137]) {
+  const m=book.air[29].m[0];
+  render(m,theatre.when(q,m.b));
+}
+
+// Future choices must not change the music or the picture before the fork.
+const endings = new Set();
+for (const bits of paths) {
+  const m = routes[bits].m[0];
+  for (let i = 0; i < 3; i++) {
+    const common = routes[bits.slice(0, i).padEnd(3, '0')].m[0];
+    const fork = (i+1) * 24;
+    const before = n => n[5] < fork;
+    assert.deepEqual(m.e.filter(before), common.e.filter(before), bits + ' changed its prefix');
+    const t = theatre.when(fork - .25, m.b);
+    assert.equal(render(m, t), render(common, t), bits + ' leaked a future fork');
+  }
+  endings.add(render(m, theatre.when(118, m.b), 'Theatre', -1, 0));
+}
+assert.equal(endings.size, paths.length, 'Repeated visual ending');
+console.log({movements: parts.size, modes, paths: endings.size, ...counts,
+  elapsedSeconds: +((performance.now() - start) / 1000).toFixed(2)});

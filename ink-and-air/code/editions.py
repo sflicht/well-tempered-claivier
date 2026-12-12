@@ -37,7 +37,7 @@ def midi(a,to):
             t,e,p,vel,cent,inst,amp,pan,_,part=note[:10]
             if part!=i:continue
             ch=cs[j%2];j+=1
-            patch=[19,19,20,24,45,73,40,60,79,14,41,10,6,68][inst-128] if inst>=128 else inst
+            patch=[19,19,20,24,45,73,40,60,79,14,41,10,6,68,56][inst-128] if inst>=128 else inst
             bend=max(0,min(16383,round(8192+cent*40.96)))
             t0=tick(t);t1=max(tick(e),t0+1)
             level=max(1,min(127,round(vel*math.sqrt(amp))))
@@ -54,10 +54,13 @@ def notation(a,to):
     m['subtitle']+=' · '+a['edition'].title()
     if p=='29f':
         for i,w in enumerate(s['voices']):w['clef']=['treble','treble','bass','bass'][i]
-    if p=='24f' and a['edition']=='air':
-        for w in s['voices']:
-            for e in w['events']:
-                if abs(e['t']+e['d']-211.05)<.00001:e['d']=211-e['t']
+    if a['edition']=='air':
+        if p in ('07f','11f'):
+            import comedy
+            comedy.notate(s,a)
+        if p=='24f':
+            import finale
+            finale.notate(s,a)
     # Expose the local change of pace in the printed parts. Small rubato stays in MIDI.
     c=a['clock']
     for u in m.get('tempo_map',[]):
@@ -65,6 +68,8 @@ def notation(a,to):
         u[1]=round(30/(c[loc+1]-c[loc]),1)
     m['bpm']=round(30/(c[1]-c[0]),1)
     create_musicxml(s,to)
+    check_xml(a,to)
+def check_xml(a,to):
     doc=ET.parse(to)
     assert len(doc.findall('part'))==len(a['voices'])
     for i,w in enumerate(doc.findall('part')):
@@ -78,5 +83,5 @@ if __name__=='__main__':
         for f in sorted((ROOT/ed).glob('??[pf].json')):
             a=json.loads(f.read_text())
             midi(a,f.parent/'midi'/(f.stem+'.mid'))
-            if '--xml' in sys.argv:notation(a,f.parent/'notation'/(f.stem+'.musicxml'))
+            if '--xml' in sys.argv and f.stem!='31f':notation(a,f.parent/'notation'/(f.stem+'.musicxml'))
             print(ed,f.stem,flush=True)

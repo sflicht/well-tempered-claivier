@@ -25,7 +25,7 @@ function path(n,fn,c,w,a,close=false){
 }
 function text(x,y,s,size,c=white,alpha=.9,face='serif',align='center'){
  g.globalAlpha=lim(alpha);g.fillStyle=c;g.textAlign=align;g.textBaseline='middle';
- g.font=(face=='italic'?'italic ':'')+size+'px '+(face=='mono'?'"DM Mono",monospace':face=='sans'?'"DM Sans",sans-serif':'"Cormorant Garamond",Georgia,serif');g.fillText(s,x,y)
+ g.font=(face=='italic'?'italic ':'')+size+'px '+(face=='mono'?'"DM Mono",monospace':face=='sans'?'"DM Sans",sans-serif':'Ivy,"Cormorant Garamond",Georgia,serif');g.fillText(s,x,y)
 }
 function haze(x,y,r,c,a=.3){
  if(a<.002||r<=0)return;let b=g.createRadialGradient(x,y,0,x,y,r);b.addColorStop(0,c);b.addColorStop(.32,c+'62');b.addColorStop(1,c+'00');g.globalAlpha=lim(a);g.fillStyle=b;g.fillRect(x-r,y-r,2*r,2*r)
@@ -463,13 +463,14 @@ function steps(){
  }
 }
 
+/*SCENES*/
 const scene=[
- ['Ascent','Flight'],['Ribbons','Ribbons'],['Bells','Flight'],['Ribbons','Ribbons'],['Bells','Rose'],['Pipes','Steps'],['Rose','Ribbons'],['Rain','Rain'],['Rose','Rose'],['Ribbons','Ribbons'],['Bells','Pipes'],['Rose','Rose'],['Moon','Flight'],['Mirrors','Ribbons'],['Bells','Rose'],['Pipes','Pipes'],['Moon','Moon'],['Ribbons','Ribbons'],['Orrery','Orrery'],['Nerves','Nerves'],['Iris','Iris'],['Rain','Mirrors'],['Rose','Rose'],['Stairs','Stairs'],['Mirrors','Mirrors'],['Orrery','Orrery'],['Ribbons','Flight'],['Strip','Strip'],['Stairs','Stairs']
+ ['Ascent','Flight'],['Ribbons','Ribbons'],['Bells','Flight'],['Ribbons','Ribbons'],['Bells','Rose'],['Pipes','Steps'],['Rose','Crown'],['Rain','Rain'],['Rose','Rose'],['Ribbons','Ribbons'],['Bells','Press'],['Rose','Rose'],['Moon','Flight'],['Mirrors','Ribbons'],['Bells','Rose'],['Pipes','Cathedral'],['Moon','Moon'],['Watch','Watch'],['Orrery','Orrery'],['Nerves','Nerves'],['Iris','Iris'],['Rain','Mirrors'],['Rose','Rose'],['Stairs','Scala'],['Mirrors','Mirrors'],['Orrery','Orrery'],['Ribbons','Flight'],['Strip','Strip'],['Stairs','Stairs'],['Garden','Garden'],['Windows','Windows']
 ];
-const paint={Flight:flight,Steps:steps,Ribbons:loom,Ascent:staircase,Bells:bells,Mirrors:mirror,Pipes:pipes,Rain:night,Rose:rose,Stairs:ladder,Strip:strip,Moon:nocturne,Nerves:divide,Orrery:gears,Iris:spectrum,Roll:roll,Parts:lane};
+const paint={Windows:fiveWindows,Crown:Masque.choirs,Press:Masque.press,Watch:Masque.watch,Garden:garden,Cathedral:cathedral,Atlas:atlas,Scala:scala,Flight:flight,Steps:steps,Ribbons:loom,Ascent:staircase,Bells:bells,Mirrors:mirror,Pipes:pipes,Rain:night,Rose:rose,Stairs:ladder,Strip:strip,Moon:nocturne,Nerves:divide,Orrery:gears,Iris:spectrum,Roll:roll,Parts:lane};
 function draw(g0,w,h,part,time,view='Theatre',select=-1,hud=1){
  g=g0;m=part;t=M(0,time);q=at(t,m.b);ns=m.e;solo=select;ed=m.ed;no=m.no;pre=m.pre;bar=m.bar;v=m.voices.length;
- cols=pal[([2,1,2,5,4,0,4,5,3,5,4,2,0,5,3,0,2,4,3,3,0,5,4,0,3,0,1,2,3][no-1]+(ed=='ink'?1:0))%6];
+ cols=pal[([2,1,2,5,4,0,4,5,3,5,4,2,0,5,3,0,2,4,3,3,0,5,4,0,3,0,1,2,3,3,0][no-1]+(ed=='ink'?1:0))%6];
  if(!m.lines){
   m.lines=Array.from({length:v},()=>[]);m.lo=123;m.hi=-1;
   for(let e of ns){m.lines[e[4]].push(e);m.lo=N(m.lo,e[2]);m.hi=M(m.hi,e[2])}
@@ -481,12 +482,12 @@ function draw(g0,w,h,part,time,view='Theatre',select=-1,hud=1){
    last[o[4]]=o;if(t<o[1])live.push(o);
    glow[o[4]]=M(glow[o[4]],(.86*X(-4*(t-o[0]))+(t<o[1]?.38:0))*o[3]/73)
  }
- g.save();g.scale(w/W,h/H);g.lineCap='round';g.lineJoin='round';sky();
- let which=view==='Theatre'?scene[no-1][pre?0:1]:view;paint[which]();
+ g.save();g.scale(w/W,h/H);g.lineCap='round';g.lineJoin='round';
+ let which=view==='Theatre'?scene[no-1][pre?0:1]:view;if(!['Cathedral','Crown','Press','Watch','Atlas','Scala','Garden','Windows'].includes(which))sky();paint[which]();
  shutter();
  if(hud){
   let z=g.createLinearGradient(0,0,0,810);z.addColorStop(0,'#060c18e3');z.addColorStop(.135,'#060c1800');z.addColorStop(.844,'#060c1800');z.addColorStop(1,'#060c18ec');g.globalAlpha=1;g.fillStyle=z;g.fillRect(0,0,1440,810);
-  text(51,46,m.roman+'    /    '+m.key.toUpperCase().replace('♯','-SHARP').replace('♭','-FLAT')+'    ·    '+(no<=24?pre?'PRELUDE':'FUGUE':no<=27?'APPENDIX':'EXTRA'),18,co(0),.96,'mono','left');
+  text(51,46,m.roman+'    /    '+m.key.toUpperCase().replace('♯','-SHARP').replace('♭','-FLAT')+'    ·    '+(no<=24?pre?'PRELUDE':'FUGUE':no<=27?'APPENDIX':no===30?'INVENTION':'EXTRA'),18,co(0),.96,'mono','left');
   text(1387,46,ed=='air'?'Air':'Ink',34,white,.88,'italic','right');
   text(51,759,m.title,35,white,.98,'italic','left');
   if(q<m.end)text(1387,760,'BAR '+String(1+F(q/bar)).padStart(2,'0')+'   /   '+String(Math.ceil(m.end/bar)).padStart(2,'0'),16,white,.72,'mono','right');

@@ -5,13 +5,7 @@ import numpy as np,json,subprocess as sp,sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent;R=44100
-roman='I II III IV V VI VII VIII IX X XI XII XIII XIV XV XVI XVII XVIII XIX XX XXI XXII XXIII XXIV'.split()+['A','B','C','∞','Ω']
-keys='C C C♯ C♯ D D E♭ E♭ E E F F F♯ F♯ G G A♭ G♯ A A B♭ B♭ B B'.split()
-names=[k+(' major' if i%2==0 else ' minor') for i,k in enumerate(keys)]+['Table canon','Four clocks','Permutations','Möbius','La porta stretta']
-# Gap measured from the end of the last scored note, not the audio file.
-gaps=[.08,.81,.67,.44,.14,0,.57,0,1,.52,.34,.69,.94,.24,.59,.36,.13,.84,.31,0,.42,1.38,.24,.4]
-gainsP=[-1.65,.29,-2.12,.6,.18,.1,-1.14,-1.96,-1.83,-.52,-.32,-2.22,-2.35,-1.52,-1.59,.05,-2.5,-2.74,-.74,-.18,-2.1,-2.4,-1,-.45]
-gainsF=[.15,.2,.36,-.8,.1,-.92,.25,-.27,-1.26,-.31,.34,-.26,-.42,-.84,-.28,.45,-.62,-.52,.4,.24,-.51,-1.2,.18,.55,-1.3,-.9,-.48,-.77,-1.25]
+from catalogue import roman,names,gaps,gainsP,gainsF
 def track(task):
  ed,num=task;i=num-1;d=ROOT/ed;base=f'{num:02d}';fn=d/(base+'.mp3')
  read=lambda x: json.loads((d/x).read_text())
@@ -39,5 +33,6 @@ def track(task):
  print(ed,base,round(offset/R,3),round(seconds,1),round(peak,2),info['limited'],flush=True)
 if __name__=='__main__':
  args=[(ed,i) for ed in ['ink','air'] for i in range(1,29+(ed=='air'))]
+ args.append(('air',31))
  if len(sys.argv)>1:args=[(ed,i)for ed,i in args if ed+'%02d'%i in sys.argv[1:]]
  with ProcessPoolExecutor(4) as pool:list(pool.map(track,args))

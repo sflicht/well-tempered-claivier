@@ -8,7 +8,8 @@ def check(path):
     assert data[:4]==b'MThd'
     length,kind,n,ppq=unpack('>IHHH',data[4:14])
     assert (length,kind,ppq)==(6,1,1920)
-    a=json.loads((path.parent.parent/(path.stem+'.json')).read_text())
+    score=path.with_suffix('.json') if path.parent.name=='garden' else path.parent.parent/(path.stem+'.json')
+    a=json.loads(score.read_text())
     assert n==len(a['voices'])+1
     def vl():
         nonlocal ix
@@ -39,5 +40,7 @@ def check(path):
         else:assert len(times)==len(a['clock'])-1
     assert ix==len(data);return count
 if __name__=='__main__':
-    paths=sorted(Path(__file__).resolve().parent.parent.glob('*/midi/*.mid'))
+    root=Path(__file__).resolve().parent.parent
+    paths=sorted(root.glob('*/midi/*.mid'))+sorted(root.glob('garden/*.mid'))
+    assert len(paths)==114
     print(len(paths),'MIDI files',sum(map(check,paths)),'note attacks')

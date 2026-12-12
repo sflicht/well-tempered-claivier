@@ -2,7 +2,6 @@
 import json,math,os,sys,copy,glob
 from math import sin,cos,pi,exp
 from pathlib import Path
-import numpy as np
 
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parent
@@ -10,7 +9,7 @@ def src(p):
     if p=='29f':return HERE/'coda.json'
     if REPO.joinpath(p+'.json').is_file():return REPO/(p+'.json')
     i=int(p[:2])
-    if i<=24:return next((REPO/'cycle').glob('%02d-*'%i))/('fugue.json' if p[2]=='f' else 'prelude.json')
+    if i<=24:return next(path for path in (REPO/'cycle').glob('%02d-*'%i) if path.is_dir())/('fugue.json' if p[2]=='f' else 'prelude.json')
     return REPO/{25:'cycle/appendix/canones/table-canon.json',26:'cycle/appendix/canones/tempo-canon.json',27:'cycle/appendix/contrapunctus-permutationum/score.json',28:'extras/mobius-fugue/fugue.json'}[i]
 REPO=Path(os.getenv('CLAVIER_REPO',ROOT.parent)).resolve()
 sys.path.insert(0,str(REPO/'tools'))
@@ -266,5 +265,12 @@ def compile_score(p,edition):
     if p=='21f':pad=3.8
     if p=='24f':pad=5.3
     length=max(clock(final)+pad,max(e[1] for e in event)+1.95)
-    return dict(p=p,edition=edition,scoreTime=clock(final),seconds=length,room=[wet,decay,tint],meter=bar,notes=event,voices=[w['name'] for w in v],end=final,clock=[round(clock(i/2),5) for i in range(math.ceil(final*2)+1)],entries=marker,cues=cues,changes=log,title=m['subtitle'],composer=m.get('composer','Sam and Claude'))
+    result=dict(p=p,edition=edition,scoreTime=clock(final),seconds=length,room=[wet,decay,tint],meter=bar,notes=event,voices=[w['name'] for w in v],end=final,clock=[round(clock(i/2),5) for i in range(math.ceil(final*2)+1)],entries=marker,cues=cues,changes=log,title=m['subtitle'],composer=m.get('composer','Sam and Claude'))
+    if air and p in ('07f','11f'):
+        import comedy
+        result=comedy.revise(result,p)
+    if air and p=='24f':
+        import finale
+        result=finale.revise(result)
+    return result
 def limitdir(x):return 1 if x>0 else -1 if x<0 else 0

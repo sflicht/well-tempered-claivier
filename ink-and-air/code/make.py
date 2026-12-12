@@ -15,8 +15,12 @@ def one(task):
     score=out/(p+'.json')
     if stored:s=json.loads(score.read_text())
     else:
-        from performance import compile_score
-        s=compile_score(p,ed)
+        if p=='31f':
+            import windows
+            s=windows.performance(windows.score())
+        else:
+            from performance import compile_score
+            s=compile_score(p,ed)
         score.write_text(json.dumps(s,ensure_ascii=False,separators=(',',':')))
     first=' '.join(map(str,[s['seconds'],*s['room']]))
     rows=[first]+[' '.join(map(str,e[:10])) for e in s['notes']]

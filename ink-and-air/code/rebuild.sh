@@ -1,23 +1,19 @@
 #!/bin/sh
-# From a fresh copy of the extracted project. Overwrites the generated media and index.
+# Rebuild from the repository, or pass --stored to use the JSON distributed on the album.
 set -eu
 cd "$(dirname "$0")"/..
-bash code/build.sh
-if [ "${1:-}" = "--rescore" ]; then
-    : "${CLAVIER_REPO:?Set CLAVIER_REPO to an absolute path to the original checkout}"
-    python3 code/write_coda.py
-    python3 code/make.py ink
-    python3 code/make.py air
-    python3 code/make.py air 29f
-    python3 code/editions.py --xml
-else
-    python3 code/make.py ink --stored
-    python3 code/make.py air --stored
-    python3 code/make.py air 29f --stored
+python3 code/build_player.py --studio "$@"
+if [ "${1:-}" = "--stored" ]; then
     python3 code/editions.py
+else
+    python3 code/editions.py --xml
 fi
 python3 code/check_midi.py
+python3 code/check_scores.py
+bash code/build.sh
+python3 code/make.py ink --stored
+python3 code/make.py air --stored
+python3 code/make.py air 29f 31f --stored
 python3 code/records.py
-python3 code/data.py
-python3 code/assemble.py
+python3 code/paths.py
 python3 code/audit.py
