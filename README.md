@@ -1,5 +1,7 @@
 # The Well-Tempered clAIvier
 
+On this branch, [The Book of Hours](ink-and-air/hours/) is the complete new performing edition, with two continuous recitals, the Cabinet, a synchronised study score and an illustrated listening room. [Ink & Air](ink-and-air/) also contains the earlier editions. The original cycle is described below.
+
 A cycle of 24 preludes and fugues in the key order of Bach's Well-Tempered
 Clavier (I C major, II C minor, III C♯ major … XXIV B minor). Each fugue has
 at most one voice more than Bach's fugue in the same key (WTC Book I), so two

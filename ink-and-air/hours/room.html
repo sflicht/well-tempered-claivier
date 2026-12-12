@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Book of Hours · The Well-Tempered clAIvier</title>
+<meta name="theme-color" content="#111e2b">
+<meta name="description" content="A day in twenty-four keys. An illustrated book of preludes, fugues and canons for listening and playing.">
+<link rel="stylesheet" href="room.css">
+<link rel="preload" href="Roman.woff" as="font" type="font/woff" crossorigin>
+</head><body>
+<svg id="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <defs>
+ <g id="stalk"><path d="M0 -13 Q-5 -18 0 -25 Q5 -18 0 -13ZM0 -14V-27M-3 -11 -8 -19M3 -11 8 -19"/></g>
+ <g id="flower"><use href="#stalk"/><use href="#stalk" transform="rotate(45)"/><use href="#stalk" transform="rotate(90)"/><use href="#stalk" transform="rotate(135)"/></g>
+ <g id="sigil"><use href="#flower"/><use href="#flower" transform="rotate(180)"/><circle r="11"/><path d="M0 -7A7 7 0 1 0 5 5Q-5 4 0 -7" fill="currentColor"/><path d="M3 -4v6m-3 -3h6"/></g>
+ <g id="chev"><path d="m6 9 6 6 6 -6"/></g>
+ <g id="skip"><path d="m6 5 10 7L6 19Z" fill="currentColor"/><path d="M18.5 4.8v14.4" stroke-width="1.8"/></g>
+ <g id="go"><path d="M6 3.5 20 12 6 20.5Z" fill="currentColor"/></g><g id="wait"><path d="M8 5V19M16 5V19" stroke-width="3"/></g>
+ <g id="open"><path d="M3 10V4h6m6 0h6v6m0 4v6h-6m-6 0H3v-6"/></g>
+ <g id="close"><path d="M6 6l12 12M18 6 6 18"/></g>
+ </defs>
+</svg>
+<div class="house">
+<header>
+ <div class="name"><svg class="sun" viewBox="-28 -28 56 56" aria-hidden="true"><use href="#sigil"/></svg><div><div class="cap composer">The Well-Tempered clAIvier</div><h1>The Book <i>of</i> Hours</h1></div></div>
+ <nav><button id="programme"><svg aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18M6 5v14"/></svg>Programme</button><button id="cabinet">Cabinet</button><button id="echoes">Echoes</button><button id="about">About</button></nav>
+</header>
+<main>
+ <div class="picture">
+  <div class="frame" id="frame">
+   <canvas id="scene" width="1440" height="810" aria-label="The illustrated performance"></canvas>
+   <div id="leaf" hidden><div id="paper"><img id="page" alt="Engraved music. Tap a system to hear it."><span id="cursor"></span></div></div>
+  </div>
+  <div class="under">
+    <div class="tabs"><button id="sceneTab" aria-pressed="true">Illustration</button><button id="scoreTab" aria-pressed="false">Live score</button></div>
+    <div class="right"><button id="reset" hidden>Reset view</button><span id="pagenum"></span><a id="pdf" target="_blank" rel="noopener">Score PDF <span aria-hidden="true">↗</span></a>
+    <button id="wide" title="Expand view" aria-label="Expand view"><svg><use id="wideIcon" href="#open"/></svg></button></div>
+  </div>
+ </div>
+ <aside>
+  <div id="caption">
+    <div class="cap" id="watch"></div><h2 id="title"></h2>
+    <div id="setting"><span id="label"></span><span class="pin">✧</span><span id="key"></span></div>
+  </div>
+  <div id="passage">
+   <div id="pairs" class="tabs"></div>
+   <p id="text"></p>
+   <button id="cue"><svg><use href="#go"/></svg><span></span></button>
+   <div id="paths" hidden></div>
+  </div>
+  <div class="picks">
+   <label><span>Reading</span><select id="take" aria-label="Reading"></select><svg><use href="#chev"/></svg></label>
+   <label><span>Voice</span><select id="part" aria-label="Voice"></select><svg><use href="#chev"/></svg></label>
+  </div>
+ </aside>
+ <section aria-label="Player" id="desk">
+    <div class="buttons"><button id="prev" aria-label="Previous movement"><svg><use href="#skip" transform="rotate(180 12 12)"/></svg></button>
+     <button id="play" aria-label="Play"><svg><use id="playIcon" href="#go"/></svg></button>
+     <button id="next" aria-label="Next movement"><svg><use href="#skip"/></svg></button>
+    </div>
+    <div class="scrub"><span id="now">0:00</span><input type="range" step=".05" min="0" value="0" id="seek" aria-label="Time"><span id="end"></span></div>
+    <div id="count"></div>
+    <button id="repeat" title="Repeat movement" aria-label="Repeat movement" aria-pressed="false"><svg><path d="m15 3 4 4-4 4M19 7H6a3 3 0 0 0-3 3v3m6 8-4-4 4-4m-4 4h13a3 3 0 0 0 3-3v-3"/></svg></button>
+ </section>
+</main>
+<footer><button id="phoneAbout">About</button><div id="hint"></div><span aria-live="polite" id="status"></span><label id="grand"><input type="checkbox" id="piano">Grand throughout</label></footer>
+</div>
+<dialog id="menu">
+ <div class="top"><h2>Programme</h2><button class="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button></div>
+ <nav id="times"></nav><div id="list"></div>
+</dialog>
+<dialog id="proof">
+ <div class="top"><span class="cap">Echoes　·　A loose leaf</span><a href="The-Proofreader.pdf" target="_blank" rel="noopener">Score PDF ↗</a><button class="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button></div>
+ <p>In each pair, one pitch changes. Listen for those four changes coming together in the sixth bar of the chorale.</p>
+ <div id="lessons"></div>
+ <audio id="small" controls preload="none" src="The-Proofreader.mp3"></audio>
+ <div id="proofPage"><div id="sheet"><img src="proof.png" alt="The Proofreader. Four pairs of tunes and their eight-bar chorale in G minor."><span id="glint"></span></div></div>
+</dialog>
+<dialog id="note">
+ <div class="top"><h2>A day in twenty-four keys</h2><button class="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button></div>
+ <article>
+  <p>In the first prelude a hand goes round and round, until the wheel stops and the hand begins to sing. Its little song belongs to the eighth fugue. Something that has yet to happen is already a memory.</p>
+  <p>That was the wish behind this book. Let each pair keep its own hour. Then give one of its players something to carry to a different hour. A tune, a fault in the tuning, even a rest.</p>
+  <p>The <i>Programme</i> follows the chromatic order of Bach’s two books. In the <i>Cabinet</i>, walk through the garden twice. Try leaving by a different gate. The last canon lets you hear the same twelve bars above two different bass lines.</p>
+  <h3>At the instrument</h3>
+  <p>Change reading during a phrase, or check <i>Grand throughout</i> for a whole recital at the piano. Choosing one voice gives you a quiet study piano. It follows the player’s timing, tuning and touch, even in the music for strings. Tap the listening cue, or a system in the live score, to begin there.</p>
+  <p>Space plays or pauses. The arrows move five seconds, Shift and the arrows turn movements. S switches to the score, F expands the view, and R repeats the movement. The PDF opens the current volume.</p>
+  <p class="credits">Original cycle by Sam and Claude. New music, performances and plates by OpenAI Codex for Sam, with borrowings from Bach, Fischer, John Bull and the chorale tradition. The players are digital instruments. Grand after <a href="credits.txt" target="_blank">Alexander Holm’s Salamander V3</a>, CC BY 3.0, revoiced and retuned. <a href="OFL.txt" target="_blank">Cormorant</a> by the Cormorant Project Authors.</p>
+ </article>
+</dialog>
+<script src="music.js"></script><script src="plates.js"></script><script src="play.js"></script><script src="room.js"></script>
+</body></html>
