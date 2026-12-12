@@ -1,0 +1,7 @@
+/bank/
+/edition/
+/*.mp3
+/*.zip
+/*.html
+/code/*.so
+__pycache__/
