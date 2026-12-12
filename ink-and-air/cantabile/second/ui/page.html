@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f4f1e9">
+<title>In tempo · Cantabile II · The Well-Tempered clAIvier</title>
+<style>/*style*/</style>
+</head>
+<body>
+<header class="row">
+  <div class="signature row">
+    <svg aria-hidden="true" class="seal" viewBox="0 0 58 46"><g stroke="currentColor" stroke-width="1.25" fill="none">
+      <path d="M2 27 C8 -8 34 4 40 23 S52 42 56 19 M2 27 C8 0 30 4 39 23 S52 36 56 19 M2 27 C8 12 28 1 37 23 S52 29 56 19"/>
+      <path d="M56 19 C50 54 24 42 18 23 S6 4 2 27 M56 19 C50 46 28 42 19 23 S6 10 2 27 M56 19 C50 34 30 45 21 23 S6 17 2 27"/>
+    </g></svg>
+    <h1>In tempo</h1><span class="project">Cantabile II · The Well-Tempered clAIvier</span>
+  </div>
+  <button id="about" class="row small">About <span aria-hidden="true">i</span></button>
+</header>
+<main>
+ <section class="player">
+  <div class="plate" id="plate">
+   <canvas id="score" role="img" aria-label="Melodic lines of the score. Pitch rises up the page. Time runs from left to right."></canvas>
+   <div class="caption">
+    <div id="label" class="small"></div>
+    <h2 id="title"></h2>
+    <div id="subtitle"></div>
+   </div>
+   <div class="views row">
+    <button id="view" title="Change the span of visible music" aria-pressed="false">Close-up</button>
+    <button id="expand" aria-label="Expand picture" title="Expand picture (F)"><svg viewBox="0 0 24 24"><path d="M4 10V4H10 M14 4H20V10 M20 14V20H14 M10 20H4V14"/></svg></button>
+   </div>
+   <div class="foot row">
+    <div class="voiceGuide"><span class="small" id="bar"></span>
+     <span id="voicePrompt"></span><button id="allVoices" hidden></button>
+    </div>
+    <div id="voices" class="row" role="group" aria-label="Trace one voice in the picture"></div>
+   </div>
+  </div>
+  <div id="controls">
+   <div id="compare" hidden>
+    <div class="compare-label small">Compare</div>
+    <div class="row" id="editions" role="group" aria-label="Compare scores and performances"></div>
+    <span id="description" aria-live="polite"></span>
+   </div>
+   <div class="rail row"><span id="elapsed">0:00</span>
+    <div class="path"><canvas id="map" aria-hidden="true"></canvas><input id="seek" type="range" min="0" max="100000" value="0" step="1" aria-label="Playhead"></div>
+    <span id="duration"></span>
+   </div>
+   <div class="deck row">
+    <div class="transport row">
+     <button id="previous" title="Previous movement" aria-label="Previous movement"><svg viewBox="0 0 24 24"><path d="M4 5H6V19H4Z M20 5L8 12L20 19Z"/></svg></button>
+     <button id="play" aria-label="Play" title="Play or pause (Space)"><svg viewBox="0 0 24 24"><path d="M7 4L21 12 7 20Z"/></svg></button>
+     <button id="next" title="Next movement" aria-label="Next movement"><svg viewBox="0 0 24 24"><path d="M20 5H18V19H20Z M4 5L16 12L4 19Z"/></svg></button>
+    </div>
+    <div id="takes" class="row" role="group" aria-label="Recording"></div>
+    <div class="extras row">
+     <button id="loop" aria-pressed="false" title="Repeat this passage (L)" aria-label="Repeat this passage">
+      <svg viewBox="0 0 24 24"><path d="M4 12V10Q4 6 8 6H19 M16 3L19 6 16 9 M20 12V14Q20 18 16 18H5 M8 15L5 18 8 21"/></svg>
+     </button>
+     <select id="speed" aria-label="Playback speed"><option value=".5">½×</option><option value=".75">¾×</option><option value=".9">0.9×</option><option value="1" selected>1×</option><option value="1.1">1.1×</option><option value="1.25">1.25×</option></select>
+    </div>
+   </div>
+   <div id="message" role="status"></div>
+  </div>
+ </section>
+ <aside>
+  <div id="programme">
+   <div class="label row"><h3>Programme</h3><button class="small" id="count" aria-haspopup="dialog"></button></div>
+   <div id="tracks" class="scroll"></div>
+  </div>
+  <div id="passages">
+   <div class="label row"><h3>Passages</h3><span id="repeatLabel" class="small"></span></div>
+   <div id="listen" class="row" hidden><span class="small">Listen at</span><div class="row" id="spots"></div></div>
+   <div id="cues" class="scroll"></div>
+  </div>
+ </aside>
+</main>
+<footer class="row"><span id="credit"></span><div class="flourish" aria-hidden="true">◆</div></footer>
+<audio id="record" preload="metadata"></audio>
+<dialog id="contents" aria-labelledby="list-title">
+ <div class="label row"><h3 id="list-title">Programme</h3><button class="dismiss" id="dismiss" aria-label="Close programme">×</button></div>
+ <div id="catalogue"></div>
+</dialog>
+<dialog id="notes" aria-label="About In tempo">
+ <div class="label row"><h3>Cantabile II · In tempo</h3><button class="dismiss" id="close" aria-label="Close dialog">×</button></div>
+ <p>Follow the line that catches your ear. The picture traces pitch over time, with a little space between voices. Choose <i>Close-up</i> to watch a few seconds at a time.</p>
+ <p id="compare-help">Switch versions to stay at the same place in the music. The player follows written beats or corresponding passages. In entirely new preludes it uses the fraction of the piece played. In VIII, <i>Pulse</i> gives you the earlier notes with the new performance, so you can hear how much the playing alone changes.</p>
+ <p>When the picture says <i>Hear a voice</i>, choose a name to bring that line forward at the piano. The others continue quietly. Choose the same voice again or <i>All voices</i> to restore the full mix. With <i>Trace a voice</i>, including on the synthesized viols, choosing a voice changes only the picture.</p>
+ <p>Choose a recording to hear it at the same point. Jump to a passage by its name. The repeat button loops the current passage. In the expanded view the title carries the passage name.</p>
+ <p><span id="shortcuts">Number keys select versions from left to right. </span>Space plays or pauses. Left and right seek five seconds. L repeats, V changes the picture and F expands it.</p>
+ <hr>
+ <p>The <a href="https://github.com/sflicht/well-tempered-claivier">original cycle</a> is by Sam and Claude, with borrowings including J. S. Bach. New music and performances by OpenAI Codex for Sam.</p>
+ <p>The piano uses the <a href="https://github.com/tambien/Piano">Salamander Grand Piano V3</a> recorded by Alexander Holm, under <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Notes are retuned, shaped and mixed for these performances.</p>
+ <details><summary>Cormorant Garamond · SIL Open Font License</summary><pre>/*license*/</pre></details>
+</dialog>
+<script type="application/json" id="music">/*music*/</script>
+<script>
+'use strict';
+/*drawing*/
+/*player*/
+</script>
+</body></html>
