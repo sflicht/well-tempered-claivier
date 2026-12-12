@@ -49,13 +49,18 @@ function travel(code,t=0,play=concert.running(),mode=null,voice=-1){
  select({p:works[code],m:mode||normal(code),solo:voice});
  jump(t,play)
 }
+// The final dance of XIX changes from three beats to two at bar 53.
+function writtenBar(q){
+ if(p.code==='19f')return q<156?1+q/3:53+(q-156)/2;
+ return 1+q/p.meter
+}
 function caption(){
  const k=p.code,i=current(),idx=watch(k);
  $('watch').textContent=idx===4?'The Cabinet   ·   '+String(i-47).padStart(2,'0'):watches[idx]+'   ·   '+p.label;
  $('label').textContent=i<48?p.key:p.label;
  $('key').hidden=i<48;document.querySelector('.pin').hidden=i<48;
  $('key').textContent=p.key;$('title').textContent=p.title;$('text').textContent=p.text;
- const b=Math.floor(p.cue/p.meter)+1;
+ const b=Math.floor(writtenBar(p.cue));
  $('cue').querySelector('span').textContent=p.cue?'Listen from bar '+b:'Hear the opening';
  $('pairs').replaceChildren();
  if(i<48||fold(k)||k==='stay'||k==='panes'||k==='hour'||k==='lantern'){
@@ -130,6 +135,7 @@ function select(r){
  const replace=r.p!==p;
  if(replace){
    stage?.destroy?.();stage=null;scene.width=scene.width;
+   $('blind').href='blind.html?piece='+encodeURIComponent(r.p.code);
    p=r.p;seen='';$('page').removeAttribute('src');$('pagenum').textContent='';
  }
  m=r.m;solo=r.solo;scene.dataset.fixed=String(m==='F');
@@ -174,8 +180,8 @@ function show(t){
  let q=quarter(t),bar=1+q/p.meter;
  seek.value=t;seek.style.setProperty('--pos',cap(t/p.span*100,0,100)+'%');
  $('now').textContent=fmt(t);
- const n=Math.ceil(p.end/p.meter);
- $('count').textContent='Bar '+Math.min(n,Math.floor(bar))+' / '+n;
+ const n=Math.ceil(writtenBar(p.end)-1);
+ $('count').textContent='Bar '+Math.min(n,Math.floor(writtenBar(q)))+' / '+n;
  scorePage(q);
  if(!score)stage?.draw(bar,t,concert.moving());
  dirty=false
@@ -274,7 +280,13 @@ document.addEventListener('keydown',e=>{
  if(e.key==='r')$('repeat').click()
 });
 function fromHash(){
- const k=location.hash.slice(1);travel(Object.hasOwn(works,k)?k:'01p')
+ const [k,anchor]=location.hash.slice(1).split('@');
+ if(!Object.hasOwn(works,k)){travel('01p');return}
+ if(!/^[1-9][0-9]{0,3}$/.test(anchor)){travel(k);return}
+ const bar=Number(anchor);
+ travel(k,0,false,'P');
+ const q=k==='19f'?(bar>=53?156+(bar-53)*2:(bar-1)*3):(bar-1)*p.meter;
+ if(q<p.end){view(true);jump(time(q),false)}
 }
 window.addEventListener('hashchange',fromHash);
 const sound=$('small'),steps=Echoes.times,segments=[];

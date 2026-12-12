@@ -187,3 +187,7 @@ body.big{padding:0;background:#080d13}
 #proofPage{overflow:clip}
 #sheet{transition:transform .32s ease}
 @media(prefers-reduced-motion:reduce){#sheet{transition:none}}
+#blind{color:var(--gold);white-space:nowrap}
+@media(max-width:1030px){#blind span{display:none}header nav{gap:14px}}
+@media(max-width:490px){header nav{gap:10px}#programme{font-size:0;gap:0;width:27px}#programme svg{display:block}}
+@media(max-width:355px){.composer{display:none}header h1{font-size:21px}header nav{gap:7px}}

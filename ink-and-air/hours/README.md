@@ -49,6 +49,16 @@ The little comparisons share a pulse within each pair. They are reductions. The 
 - In either Möbius setting drag and pinch the actual surface. In *The Forking Garden*, a choice affects the future, or takes you back to just before a turn you have already passed. The concert walk takes Thorns, Leaves and Moonlight. In *The Borrowed Hour* choose **Trade hands** to compare the two basses at any point in the song.
 - **Echoes** plays the loose leaf. Touch a pair on the page or jump straight to the chorale. In the last two bars the soprano has already found its resting place once, then has to find it again.
 
+## Blind listening
+
+Choose **Blind listening** in the hosted book or open the self-contained `Blind-Listening.html`. Tap A and B to change readings at the same beat, or play both passages in order. Loop one bar, tap a number to hear its downbeat, or use the pencil to attach a comment to that bar. A choice can stand without a reveal. The notebook holds the draw, verdict and notes in this browser. It can export a plain-text copy including the source key on request. There is no automatic submission or cross-device sync. A and B are randomized for listening, with the answer stored locally.
+
+One pair per numbered movement and seven pieces from the Cabinet. Fifty compare the writing of *Cantabile II* with *Hours*. Where there was no intervening change of notes, the sources are the surviving second draft of Prelude III, the first *Cantabile* text of Prelude XI and the pre-November readings of the four-speed canon, Contrapunctus and Möbius quartet. The earlier readings and their provenance are in `variants.py`. Fugue XVII moves to the divided bass in bars 26–29. In the three-part Fugue VIII, a single alto pitch is enough.
+
+Both texts go to the same grand with the *Hours* control track. The shared notes keep their original attack, release, touch and tuning. A substituted pitch inherits its place in the voice. Inserted notes take their touch from the surrounding line, and a changed written duration inherits the local proportion of sounding time. The pedal, room and clock are fixed. Repeated keys and resonance still respond to what is written. This deliberately asks how the earlier text sounds under the later interpretation. The full recital remains available separately.
+
+Every pair is measured after decoding with both edge fades. One fixed gain per excerpt preserves internal dynamics. The target is −19 LUFS, lowered together where needed for peak headroom. The hosted player reuses the full grand recordings for *Hours* and waits for both excerpts before playing either one. The standalone file embeds both excerpts. The independent check uses libebur128 and the actual player envelopes at 44.1 kHz.
+
 ## What changed
 
 The base is [Cantabile II](../cantabile/second/), with the later [Lantern](../lantern/) and [Vespers](../vespers/) music. A comparison by voice, onset, pitch and written length finds changes to 46 of the 48 numbered scores. Preludes III and XI keep their written notes. All 48 readings differ. Of the 31,763 earlier events, 30,577 survive with the same four fields. The new manuscripts have 31,510 events, including 933 new ones. Among the retained events 10,088 have a changed sounding parameter. The details, including passages left deliberately awkward, are in the notes.
@@ -82,6 +92,16 @@ python3 verify.py
 ```
 
 To prepare a smaller hosted copy, run `python3 host.py PATH_TO_STATIC_FOLDER` after binding. It uses 96 kbit/s for 23 alternate harpsichord and organ tracks. The offline player retains 112 kbit/s throughout. The chaptered concert files use 224 kbit/s.
+
+To add the comparison room after `host.py`, run the following in this directory. Set `HALL` to a separate scratch directory, or leave it unset for `$HOURS/comparison`. Rendering a single pair at a time keeps memory use down in XXIV. The final check needs the libebur128 shared library. The hosted copy uses lossless WebP plates and removes unused font subroutines in the PDFs. It checks every page against the original before delivery. The compressed catalogue needs a modern browser with DecompressionStream.
+
+```sh
+export HALL="${HALL:-$HOURS/comparison}"
+JOBS=1 python3 blind_takes.py
+python3 blind.py cut portable host PATH_TO_STATIC_FOLDER
+python3 blind_check.py --site PATH_TO_STATIC_FOLDER --offline "$HALL/Blind-Listening.html"
+node blind_test.js PATH_TO_STATIC_FOLDER/trials.js
+```
 
 The 69 main scores count all eight Garden paths. The verifier checks the 43,211 written events against the performed notes, exchange files and system maps. LilyPond's independent MIDI output checks the engraved music. The recordings are measured after decoding. The three albums have chapter starts in milliseconds, the player schedules the joins by audio clock, and the performance JSON retains fractional seconds. The loose leaf separately checks 54 comparison pitches and 95 chorale notes. For a completely clean recording build use an empty output directory, especially after changing the instrumental models.
 

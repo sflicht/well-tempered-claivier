@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111e2b">
+<title>Blind listening · The Well-Tempered clAIvier</title>
+<link rel="stylesheet" href="blind.css">
+</head>
+<body>
+<div id="room">
+<header>
+  <a id="home" href="./"><span aria-hidden="true">‹</span> The Book of Hours</a>
+  <span id="wordmark" class="small">The Well-Tempered clAIvier</span>
+  <button id="openBook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></svg>Notebook <span id="total"></span></button>
+</header>
+<main>
+  <h1 class="small">Blind listening</h1>
+  <section aria-label="Passage">
+    <div class="pick">
+      <button id="prev" aria-label="Previous passage">‹</button>
+      <label class="list"><span id="heading"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg><select id="piece" aria-label="Choose a passage"></select></label>
+      <button id="next" aria-label="Next passage">›</button>
+    </div>
+    <p id="subhead"></p>
+  </section>
+  <div class="duet">
+    <button class="plate" id="A" aria-keyshortcuts="A"><span class="letter" aria-hidden="true">A</span><span class="who"></span></button>
+    <button class="plate" id="B" aria-keyshortcuts="B"><span class="letter" aria-hidden="true">B</span><span class="who"></span></button>
+  </div>
+  <p id="status" role="status"></p>
+  <section id="desk" aria-label="Playback">
+    <div id="transport">
+      <button id="pause" aria-label="Play A"></button>
+      <div id="track">
+        <div id="ticks" aria-hidden="true"></div>
+        <input type="range" min="0" step="0.005" value="0" id="time" aria-label="Position in score">
+        <div id="bars"></div>
+      </div>
+      <button id="annotate" aria-keyshortcuts="N">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 17 3Q18 2 20 4T21 7L8 20 2 22ZM15 5 19 9M4 16 8 20"/></svg><span></span>
+      </button>
+    </div>
+    <div class="controls">
+      <button id="restart">From the start</button>
+      <button id="tandem" aria-pressed="false">A then B</button>
+      <label class="loop">Loop <select id="repeat" aria-label="Loop"><option value="off">Off</option><option value="bar">Bar</option><option value="all">Passage</option></select></label>
+    </div>
+  </section>
+  <section id="decision" aria-label="Preference">
+    <h2 id="prompt">Which would you keep?</h2>
+    <div id="vote"><button data-v="A">A</button><button data-v="=">No preference</button><button data-v="B">B</button></div>
+    <p id="instructions"></p>
+    <div id="answer" hidden><p id="key"></p><p id="hint"></p><a id="fullScore" hidden></a></div>
+    <div class="actions">
+      <button id="reveal">Reveal editions</button>
+      <button id="again" hidden>New blind round</button>
+      <button id="onward">Next unrated ›</button>
+    </div>
+  </section>
+  <div id="margins"></div>
+</main>
+<footer>
+  <button id="help">How to listen</button>
+  <span id="progress"></span>
+  <span id="storage"></span>
+</footer>
+</div>
+<dialog id="editor" aria-labelledby="markTitle">
+  <h2 id="markTitle">A note in the margin</h2>
+  <form id="editForm">
+    <p id="markFor"></p>
+    <div class="fields"><label>Bar <select id="bar"></select></label><label>Reading <select id="side"><option>A</option><option>B</option><option>Both</option></select></label></div>
+    <textarea id="words" required maxlength="4000" rows="5" aria-label="Listening note" placeholder="What caught your ear?"></textarea>
+    <div class="actions"><button type="button" data-close>Cancel</button><button class="accent" type="submit">Save note</button></div>
+  </form>
+</dialog>
+<dialog id="book" aria-labelledby="bookTitle">
+  <div class="top"><h2 id="bookTitle">Listening notebook</h2><button data-close aria-label="Close notebook">×</button></div>
+  <p id="summary"></p>
+  <p class="fine">Notes stay in this browser. Save a copy to keep or share them.</p>
+  <label id="include"><input id="identities" type="checkbox"> Include the edition key for every comparison</label>
+  <div class="actions"><button id="download">Save as text</button><button id="copy">Copy notebook</button></div>
+  <div id="exportStatus" role="status"></div>
+  <textarea readonly id="fallback" rows="5" hidden aria-label="Notebook text"></textarea>
+  <div id="pages"></div>
+</dialog>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <div class="top"><h2 id="guideTitle">How to listen</h2><button data-close aria-label="Close help">×</button></div>
+  <p>Two versions of the writing, played at the same grand. Both use the same tempo, touch, pedal and acoustic. Where the notes coincide, the pianist makes the same gesture. Each whole passage is level-matched. The letters are drawn afresh for each comparison. Your draw stays put when you come back.</p>
+  <p>One score is <i>The Book of Hours</i>. The other is <i>Cantabile II</i> or, when its notes were already identical, an earlier manuscript. The answer names the source for each pair.</p>
+  <p>Tap a letter to hear its reading. Tap the other to change hands on the same beat. For two uninterrupted hearings, choose <i>A then B</i>. The bar numbers take you straight to the corresponding downbeat.</p>
+  <p>Choose <i>Note</i> as you listen. The pencil catches your place, and you can move the note to either reading or another bar. The notebook keeps every round. Revisit an old round by selecting its title.</p>
+  <p>You can go through the whole book before opening a single answer. A revealed choice stays on record. A new blind round draws the letters again and may put them back in the same order.</p>
+  <p class="fine">A and B switch readings. Space plays or pauses. Use ← and → to move by a bar, and N to write.</p>
+  <p class="fine">Piano after Alexander Holm’s Salamander Grand Piano V3, retuned, voiced and mixed under CC BY 3.0. Cormorant type by the Cormorant Project Authors.</p>
+  <details><summary>Credits and licences</summary><pre id="credits"></pre></details>
+</dialog>
+<noscript>This listening room needs JavaScript for audio and the notebook.</noscript>
+<script src="trials.js"></script>
+<script src="blind-audio.js"></script>
+<script src="blind.js"></script>
+</body></html>

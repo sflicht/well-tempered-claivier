@@ -185,8 +185,8 @@ def level(y):
     power=np.array(power)
     return np.sqrt(power[power>power.mean()*.077].mean())
 
-def make(k,m):
-    a=data('performances',k)
+def make(k,m,*,performance=None,folder=A):
+    a=data('performances',k) if performance is None else performance
     start=time.monotonic()
     y=np.asarray(sound(k,a,m),dtype='<f4')
     assert y.shape==(round(R*a['seconds']),2) and np.isfinite(y).all()
@@ -199,8 +199,8 @@ def make(k,m):
     for sign in (1,-1):
         cut=y*sign>.66
         y[cut]=sign*(.66+.222*np.tanh((sign*y[cut]-.66)/.222))
-    out=A/(k+'-'+m+'.flac')
-    A.mkdir(parents=True,exist_ok=True)
+    out=folder/(k+'-'+m+'.flac')
+    folder.mkdir(parents=True,exist_ok=True)
     meta=['-metadata','title='+a['title']+' · '+TYPES[m],'-metadata','artist=OpenAI Codex for Sam',
           '-metadata','album=The Book of Hours · The Well-Tempered clAIvier','-metadata',
           'comment=Grand after Salamander Grand Piano V3 by Alexander Holm, CC BY 3.0. Retuned, voiced and mixed.']
