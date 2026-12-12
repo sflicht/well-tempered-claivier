@@ -2,6 +2,8 @@
 
 Two readings of **The Well-Tempered clAIvier**, a branching invention and a chaconne for five choirs. An independent performing edition for Sam.
 
+[The Last Watch](third/) is a new composition of pairs XVII–XXIV for one keyboard. The [recital](https://clavier-last-watch.samlichtenstein.chatgpt.site/) follows the printed music measure by measure and has a notebook for close listening.
+
 [The Book of Hours](hours/) revisits all twenty-four pairs, both versions of VIII, the Cabinet and all eight Garden paths. It includes 139 recordings, six illustrated score volumes, a listening room, a closing canon and a loose leaf called *The Proofreader*.
 
 The earlier recital [Vespers](vespers/) sets the new keyboard Möbius fugue beside a reworking of Pair IX and a closing canon. It includes a listening room, a film and a playing score.
