@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vespers · The Well-Tempered clAIvier</title>
+<style>
+@font-face{font-family:Book;src:url(@ROMAN@)}
+@font-face{font-family:Book;src:url(@ITALIC@);font-style:italic}
+:root{color-scheme:dark;--paper:#faeed7;--brass:#ebb474;--hint:#afbbb9;--line:#34454b;--ink:#10191e;--font:Book,Georgia,serif}
+*{box-sizing:border-box}
+body{font:1rem/1.43 system-ui,sans-serif;color:var(--paper);background:var(--ink);margin:0;accent-color:var(--brass)}
+button,a,input{touch-action:manipulation}
+a,button{color:inherit;cursor:pointer;background:transparent;border:none;text-decoration:none;font:inherit;padding:0}
+button,a,summary{transition:color .15s ease}
+button:hover,a:hover,summary:hover{color:#ffcc8b}
+:focus-visible{outline:2px solid #ffce88;outline-offset:3px}
+button:disabled{cursor:default;opacity:.38}
+svg{width:1.38rem;height:1.38rem;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linejoin:round;stroke-linecap:round}
+svg .solid{fill:currentColor;stroke:none}
+.wrap{max-width:1540px;width:92%;margin:auto;padding:1.55rem 0 2rem}
+header,nav,#mains,.row,.two,#tools,.buttons,#track,#notes,footer{display:flex;align-items:center}
+header,.two,#mains,footer{justify-content:space-between}
+header{padding:0 0 1.28rem;border-bottom:1px solid var(--line)}
+.id{display:flex;gap:.94rem;align-items:center;font:1.5rem var(--font)}
+.id svg{color:var(--brass);width:3.5rem;height:2rem;stroke-width:1.1}
+nav{gap:1.6rem;color:#ccd6d4;font-size:.92rem}
+nav svg{margin-right:.48rem;width:1.15rem}
+main{display:grid;grid-template-columns:clamp(16.5rem,23vw,22rem) minmax(0,1fr);gap:clamp(1.7rem,4.5vw,5.2rem);margin:2.2rem 0 1.8rem}
+h1,h2,h3,p{margin:0}h1{font:clamp(4.85rem,7.35vw,7.8rem)/.97 var(--font);letter-spacing:-.05em;margin:0 0 .65rem -.04em}
+h2{font:clamp(1.75rem,2.1vw,2.46rem)/1.14 var(--font);letter-spacing:-.015em}
+h3{font:1.64rem var(--font);color:var(--brass)}
+.desc{font:italic 1.46rem/1.23 var(--font);color:#c6cfca;margin:.4rem 0 2.22rem;max-width:15rem}
+#list{border-top:1px solid var(--line)}
+.part{display:grid;width:100%;grid-template-columns:1.5rem 1fr auto;gap:.75rem;text-align:left;align-items:center;border-bottom:1px solid var(--line);padding:1.08rem 0;color:#c4cecb}
+.part[aria-current=true]{color:var(--brass)}
+.part .f{font:1.53rem/1.08 var(--font);display:block}
+.part .tag,.part .len{font-size:.82rem;display:block;color:var(--hint);margin-top:.26rem}
+.len,.num,#time,#total,#bar{font-variant-numeric:tabular-nums}
+.part .num{font:italic 1.26rem var(--font);text-align:center}
+#view{position:relative;overflow:hidden;background:#101b21;aspect-ratio:1.88;isolation:isolate}
+#art{display:block;width:100%;height:100%}
+#tools{position:absolute;right:.77rem;top:.8rem;gap:.45rem}
+#tools button{background:#10191eae;border:1px solid #ffffff29;color:#f7f1e4;min-width:2.6rem;height:2.6rem;border-radius:50%}
+#tools button:hover{background:#142227}
+#hand{font-size:.82rem;color:#c2cbcd}
+#meta{margin-top:1.28rem;gap:.6rem}
+#bar{font-size:.9rem;color:#d3ba94}
+#track{gap:1rem;font-size:.86rem;color:var(--hint);margin:.42rem 0}
+input[type=range]{appearance:none;background:transparent;flex:1;margin:0;height:2rem;min-width:50px;cursor:pointer}
+input::-webkit-slider-runnable-track{height:3px;background:linear-gradient(to right,var(--brass) var(--pct),#42545c var(--pct))}
+input::-webkit-slider-thumb{appearance:none;height:.85rem;width:.85rem;margin-top:calc(1.5px - .425rem);border-radius:50%;background:var(--brass)}
+input::-moz-range-track{background:#42545c;height:3px}input::-moz-range-progress{background:var(--brass)}input::-moz-range-thumb{background:var(--brass)}
+.buttons{gap:.84rem}.buttons button{width:2.55rem;height:2.7rem}
+#play{background:#f0bb80;color:#162026;border-radius:50%;width:3.55rem;height:3.55rem;flex-shrink:0}
+#play svg{width:1.73rem;height:1.73rem}
+#play:hover{background:#ffda9d}
+.group{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem 1.15rem}
+.group button{min-height:2.5rem;font-size:.94rem;border-bottom:1.5px solid transparent;color:var(--hint)}
+.group button[aria-pressed=true]{color:var(--brass);border-color:currentColor}
+.group button:hover{color:#ffdaac}
+#listen{border-top:1px solid var(--line);padding-top:1.5rem;display:grid;grid-template-columns:1fr 1.34fr;gap:3.5rem}
+#listen p,dialog p{font:1.31rem/1.35 var(--font);color:#d1d7ce;max-width:41em;margin-top:.5rem}
+#notes{gap:.5rem 1.1rem;flex-wrap:wrap;margin-top:.25rem}#notes button{font-size:.92rem;padding:.55rem 0}#notes span{font-size:.8rem;color:var(--brass);margin-right:.4rem}
+footer{font-size:.84rem;color:var(--hint);padding:1.3rem 0 0;margin-top:1.35rem;border-top:1px solid var(--line)}
+#status{color:#f9ce98;min-height:1rem;font-size:.92rem;margin-top:.75rem}
+#status:empty{display:none}
+dialog{color:var(--paper);background:#16232a;border:1px solid #526368;padding:2.2rem;width:min(92%,41rem);max-height:88dvh}
+dialog::backdrop{background:#061016c9}
+dialog h2{margin-bottom:.9rem}dialog h3{margin-top:1rem}dialog button{float:right;padding:.2rem}dialog a{text-decoration:underline}
+#lic{font: .85rem/1.45 monospace;white-space:pre-wrap}
+[hidden]{display:none!important}
+body.large{overflow:hidden}
+.large #stage{position:fixed;inset:0;z-index:8;background:#0b151b;display:flex;flex-direction:column;justify-content:center;padding:0 3vw max(1rem,env(safe-area-inset-bottom))}
+.large #view{width:min(94vw,calc((100dvh - 13rem)*1.7778));aspect-ratio:16/9;margin:auto;flex-shrink:0}
+@media(min-width:1550px){.wrap{padding-top:2.5rem}}
+@media(max-width:1070px){.part .f{font-size:1.35rem}.wrap{width:94%}#hand{display:none}#listen{gap:1.5rem}.desc{margin-bottom:1rem}.part{padding:.88rem 0}main{margin-top:1.7rem;gap:1.5rem}.group{gap:0 .85rem}#view{aspect-ratio:1.58}}
+@media(max-width:850px){
+.wrap{width:91%;padding-top:1rem}.id{font-size:1.28rem;gap:.45rem}.id svg{width:2.6rem}nav{gap:1rem}nav svg{margin:0}header{padding-bottom:.85rem}
+nav span{display:none}nav button,nav a{padding:.42rem}nav svg{width:1.22rem}
+main{display:flex;flex-direction:column;gap:1rem;margin:.95rem 0 1.35rem}
+aside{display:contents}h1{font-size:3.5rem;margin:0}.desc{display:none}
+#list{order:3;display:grid;grid-template-columns:1fr 1fr;column-gap:1rem}
+.part{display:block}.part .num,.len{display:none!important}.part .tag{font-size:.8rem}.part .f{font-size:1.34rem}
+#view{aspect-ratio:1.75}#view.ribbon{aspect-ratio:1.48}#meta{margin-top:.87rem}#bar{font-size:.81rem}
+#listen{grid-template-columns:1fr;gap:1rem}#listen h3{font-size:1.44rem}#listen p{font-size:1.24rem}
+.buttons{gap:.4rem}.group button{font-size:.91rem}.buttons button{width:2.24rem}
+#play{height:3rem;width:3rem}#mains{flex-wrap:wrap;gap:.6rem}#track{margin:.13rem 0 .48rem}
+#options{justify-content:flex-end}footer{display:block}#tools button{min-width:2.34rem;height:2.34rem}
+}
+@media(max-width:540px){.wrap{width:92%}#view{margin:0 -4.35%}#tools{right:.56rem;top:.48rem}.part .f{font-size:1.24rem}.part .tag{font-size:.75rem}nav{gap:.18rem}#options{gap:0 .65rem}.group button{font-size:.875rem}.buttons{gap:.1rem}h2{font-size:1.64rem}#hand{display:block;font-size:.76rem;margin-top:.55rem}#grip{display:block}.large #view{margin:auto -3vw;width:100vw}.large #hand{display:none}}
+@media(max-height:560px) and (orientation:landscape){.large #meta,.large #hand{display:none}.large #view{width: min(94vw,calc((100dvh - 6.6rem)*1.7778))}.large #play{width:2.4rem;height:2.4rem}.large #track{margin:0}.large #mains{flex-wrap:nowrap}.large #options button{min-height:2rem}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<div class="id"><svg viewBox="0 0 60 34" aria-hidden="true"><path d="M4 19C-2 4 18-4 30 17S61 31 56 15C50-2 34 12 26 22S7 32 4 19ZM5 21C7 5 23 13 30 18S47 31 54 24M6 11Q18-1 31 19T54 25M7 25C18 39 34 10 43 8Q53 5 56 16"/></svg>The Well-Tempered clAIvier</div>
+<nav><a id="score" title="Performing score (PDF)" aria-label="Performing score (PDF)" href="Vespers.pdf" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21"/></svg><span>Score</span></a><button id="about" aria-label="Programme notes" title="Programme notes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.3"/></svg><span>Programme</span></button></nav>
+</header>
+<main>
+<aside><h1>Vespers</h1><p class="desc">A fugue in a fold of paper, a bell and two swallows.</p><div id="list" aria-label="Movements"></div></aside>
+<section id="stage" aria-label="Performance">
+<div id="view" class="ribbon"><canvas id="art" aria-label="Animated performance" width="960" height="540"></canvas>
+<div id="tools"><button id="reset" title="Reset view" aria-label="Reset view"><svg viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1.6 7M3 4v6h6"/></svg></button><button id="theatre" aria-label="Enlarge" title="Enlarge"><svg viewBox="0 0 24 24"><path d="M4 9V4H9M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
+</div>
+<div id="meta" class="two"><h2 id="title"></h2><div id="bar"></div></div>
+<div id="track"><span id="time">0:00</span><input id="seek" aria-label="Time in movement" type="range" min="0" max="158" step=".02" value="0"><span id="total"></span></div>
+<div id="mains"><div class="buttons">
+<button id="prev" title="Previous movement" aria-label="Previous movement"><svg viewBox="0 0 24 24"><path d="M5 5V19M19 5L8 12l11 7Z" class="solid"/><path d="M5 5V19" stroke-width="2.4"/></svg></button>
+<button id="play" title="Play" aria-label="Play"><svg viewBox="0 0 24 24"><path id="glyph" class="solid" d="M6 3L21 12L6 21Z"/></svg></button>
+<button id="next" title="Next movement" aria-label="Next movement"><svg viewBox="0 0 24 24"><path class="solid" d="M5 5L16 12L5 19Z"/><path d="M19 5V19" stroke-width="2.4"/></svg></button>
+</div><div id="options" class="group" aria-label="Performance"></div></div>
+<div id="grip" class="two"><div id="hand"></div><div role="status" id="status"></div></div>
+</section>
+</main>
+<section id="listen">
+<div><h3>Follow a voice</h3><div class="group" id="lines"></div><p id="hint"></p></div>
+<div><h3 id="listenTitle"></h3><p id="note"></p><div id="notes"></div></div>
+</section>
+<footer><span>Vespers &nbsp;·&nbsp; 7′ 23″ &nbsp;·&nbsp; December 2026</span><button id="credits">Music, instruments &amp; credits</button></footer>
+</div>
+<dialog id="folio">
+<button aria-label="Close" onclick="this.parentElement.close()"><svg viewBox="0 0 24 24"><path d="M5 5L19 19M5 19L19 5"/></svg></button>
+<h2>Vespers</h2>
+<p>Four times, the music returns to E. Each time it is less at home. The bell, rung just once at the start of each turn, remembers where we began.</p>
+<h3>The Name in the Fold</h3><p>The Royal Theme opens a four-part keyboard fugue in C minor. At the first fold the bass spells B♭–A–C–B♮, Bach’s name in German notation. The soprano’s A–B♭–G–A♭ at the second fold is both the inversion of those intervals and their notes in reverse order, transposed. The two upper parts share one E♭ before passing through each other.</p>
+<h3>IX in E major</h3><p>The pastorale keeps common notes still while tuning new thirds and fifths by ear. That small kindness costs the music a little pitch each time. Over a new bass B, the high E has sunk far enough to sound like D♯. On a keyboard with fixed tuning the player has to strike D♯ to make that turn. Listen to the last four bars on both organs.</p>
+<p>The ricercar comes in under the hanging note. The fourth entrant brings the subject of Bach’s E major fugue from Book II, after Fischer. Listen for the pastorale once in the silence and once as the singers are saying Amen.</p>
+<h3>The Last Swallow</h3><p>The answer follows the same path an octave lower, two bars late, even when the leader has flown out of sight.</p>
+<h3>At the desk</h3><p>Drag the paper to turn it. Pinch or double-tap to magnify it. The little score omits details of notation. Use the engraved PDF for playing. Space starts or pauses, the arrow keys move five seconds, and F opens the large view.</p>
+<h3>Colophon</h3><p>For Sam. New writing, editions, performances, instruments and pictures by OpenAI Codex, after the cycle by Sam and Claude. With music after J. S. Bach and J. C. F. Fischer. The positive organ, bell, harpsichord and room are modeled. The grand uses the <a href="https://archive.org/details/SalamanderGrandPianoV3">Salamander Grand Piano V3</a> by Alexander Holm, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>, retuned, voiced and mixed for this recording.</p>
+<details><summary>Cormorant Garamond · type licence</summary><div id="lic"></div></details>
+</dialog>
+<script>const book=@DATA@;</script><script>@RIBBON@</script><script>@BANK@</script><script>@ROOM@</script>
+</body></html>
