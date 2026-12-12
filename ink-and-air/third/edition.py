@@ -16,11 +16,11 @@ def rule(c,x,y,end):
 def center(c,y,t,*args):
     txt(c,W/2,y,t,*args,a=.5)
 
-def prepare():
+def prepare(codes=CODES,first=3):
     items=[]
-    pages=3
+    pages=first
     (WEB/'score').mkdir(exist_ok=True,parents=True)
-    for k in CODES:
+    for k in codes:
         c=data('catalogue',k)
         doc=fitz.open(OUT/'engraving'/('W'+k+'.pdf'))
         rows=f.systems(doc,data('scores',k),'W'+k)
@@ -90,17 +90,26 @@ def bind(items):
         center(c,616+19*i,line,14)
     center(c,741,'The Well-Tempered clAIvier    ·    2026',12,'Roman',MUTED)
     c.showPage()
+    dst,plates=engrave(c,buffer,items,links,lambda m: ('The Last Watch',2))
+    bird=OUT/'mark.pdf'
+    subprocess.run(['inkscape',HERE/'watch.svg','--export-filename='+str(bird)],check=True)
+    art=fitz.open(bird)
+    dst[0].show_pdf_page(fitz.Rect(148,324,464,516),art,0)
+    finish(dst,plates,links,toc,'The Last Watch')
+
+def engrave(c,buffer,items,links,section):
     plates=[]
     for m,doc,rows,breaks in items:
+        volume,index=section(m)
         for j,(lo,hi,scale) in enumerate(breaks):
             num=m['page']+j
             txt(c,39,41,m['label']+'    ·    '+m['key'],14,'Roman',RED)
-            txt(c,573,41,m['title'] if j else 'The Last Watch',14,'Italic',DARK,0,1)
+            txt(c,573,41,m['title'] if j else volume,14,'Italic',DARK,0,1)
             rule(c,39,51,573)
             if not j:txt(c,39,85,m['title'],27,'Italic')
             txt(c,39,765,'The Well-Tempered clAIvier',11.7,'Roman',MUTED)
             center(c,765,'Contents',12.5,'Italic',RED)
-            links.append((num,fitz.Rect(265,744,347,779),2))
+            links.append((num,fitz.Rect(265,744,347,779),index))
             txt(c,573,765,str(num),13,'Roman',DARK,0,1)
             y=100 if not j else 65
             free=H-52-y-sum(r[1].height for r in rows[lo:hi])*scale
@@ -115,16 +124,15 @@ def bind(items):
             c.showPage()
     c.save()
     dst=fitz.open(stream=buffer.getvalue(),filetype='pdf')
-    bird=OUT/'mark.pdf'
-    subprocess.run(['inkscape',HERE/'watch.svg','--export-filename='+str(bird)],check=True)
-    art=fitz.open(bird)
-    dst[0].show_pdf_page(fitz.Rect(148,324,464,516),art,0)
+    return dst,plates
+
+def finish(dst,plates,links,toc,title):
     for num,doc,src,target,box in plates:
         dst[num-1].show_pdf_page(target,doc,src,clip=box)
     for a,r,b in links:dst[a-1].insert_link(dict(kind=fitz.LINK_GOTO,page=b-1,**{'from':r},to=fitz.Point(0,0)))
     dst.set_toc(toc)
-    dst.set_metadata(dict(title='The Last Watch · The Well-Tempered clAIvier',author='OpenAI Codex for Sam'))
-    file=OUT/'The-Last-Watch.pdf'
+    dst.set_metadata(dict(title=title+' · The Well-Tempered clAIvier',author='OpenAI Codex for Sam'))
+    file=OUT/(title.replace(' ','-')+'.pdf')
     dst.save(file,garbage=4,deflate=True)
     check=fitz.open(file)
     assert sum(len(p.get_links()) for p in check)==len(links)

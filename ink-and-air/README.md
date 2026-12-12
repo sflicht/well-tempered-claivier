@@ -2,6 +2,8 @@
 
 Two readings of **The Well-Tempered clAIvier**, a branching invention and a chaconne for five choirs. An independent performing edition for Sam.
 
+[The Long Day](day/) brings all twenty-four newly composed pairs together in a [continuous recital](https://clavier-long-day.samlichtenstein.chatgpt.site/). The opening tune returns in E flat minor and G major. Six steps in F minor lead to the closing silence in B minor. Choose **Returns** to hear the connections in the score.
+
 [The Last Watch](third/) is a new composition of pairs XVII–XXIV for one keyboard. The [recital](https://clavier-last-watch.samlichtenstein.chatgpt.site/) follows the printed music measure by measure and has a notebook for close listening.
 
 [The Book of Hours](hours/) revisits all twenty-four pairs, both versions of VIII, the Cabinet and all eight Garden paths. It includes 139 recordings, six illustrated score volumes, a listening room, a closing canon and a loose leaf called *The Proofreader*.

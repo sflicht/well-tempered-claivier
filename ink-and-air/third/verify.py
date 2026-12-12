@@ -49,14 +49,17 @@ def recollections():
 
 def check(old=None):
     recollections()
+    verify_programme(old,CODES,new,'The-Last-Watch.pdf',28,42,7423,587)
+
+def verify_programme(old,codes,written,pdf,pages,links,notes,bars):
     program=json.loads((WEB/'music.js').read_text().removeprefix('window.Tracks=').strip().removesuffix(';'))
-    assert [m['code'] for m in program]==CODES
-    book=fitz.open(WEB/'The-Last-Watch.pdf')
-    assert len(book)==28 and sum(len(p.get_links()) for p in book)==42
+    assert [m['code'] for m in program]==codes
+    book=fitz.open(WEB/pdf)
+    assert len(book)==pages and sum(len(p.get_links()) for p in book)==links
     n=b=match=0
     for m in program:
         k=m['code']
-        w=new(k)
+        w=written(k)
         parallels,wide=proof.scan(w)
         assert not parallels and not wide
         s=data('scores',k)
@@ -87,11 +90,12 @@ def check(old=None):
         raw=subprocess.check_output(['ffmpeg','-v','error','-i',WEB/(k+'.mp3'),'-f','s16le','-'])
         assert len(raw)==4*round(a['seconds']*44100)
         if old:
-            x=measures(json.loads((Path(old)/'scores'/(k+'.json')).read_text()))
+            code='eight' if k=='08f' and (Path(old)/'scores/eight.json').exists() else k
+            x=measures(json.loads((Path(old)/'scores'/(code+'.json')).read_text()))
             match+=sum((x & measures(s)).values())
     if old:print(match,'bars match an earlier bar in the corresponding movement, ignoring part labels.')
     print(n,'attacks across',b,'bars,',len(book),'pages checked')
-    assert n==7423 and b==587
+    assert n==notes and b==bars
 
 if __name__=='__main__':
     check(*sys.argv[1:])

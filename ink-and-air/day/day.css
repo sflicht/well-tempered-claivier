@@ -1,0 +1,45 @@
+[hidden]{display:none!important}
+main{padding-block:22px}
+header img{width:52%;max-width:146px;margin-bottom:10px}
+h1{margin-bottom:13px}
+#books{display:flex;justify-content:space-between;gap:6px;align-items:center}
+#books button{font:14px/1.25 Book,Georgia,serif;letter-spacing:.03em;color:var(--shade);padding:8px 3px;border-bottom:1px solid transparent}
+#books button[aria-pressed=true],#books button:hover{border-color:var(--red);color:var(--red)}
+#volume{font:italic 21px/1.25 Book,Georgia,serif;padding:9px 0 12px}
+nav button{padding:12px 0}
+nav button[aria-current=true]:after{bottom:7px}
+.colophon{padding-top:14px}
+#routes{width:min(92%,550px)}
+#routes p{font-size:18px}
+details{border-top:1px solid var(--rule);padding:8px 0}
+summary{font-size:23px;padding:5px 0;cursor:pointer}
+summary::marker{font-size:14px;color:var(--red)}
+details button{font:14px/1.4 Georgia,serif;color:var(--red);display:flex;align-items:center;justify-content:space-between;text-align:left;width:100%;padding:7px 0;gap:8px}
+details button:hover{text-decoration:underline}
+details em{font:italic 18px/1.2 Book,Georgia,serif;color:var(--ink);text-align:right}
+#errand{margin:-10px auto 15px;display:flex;align-items:center;justify-content:center;gap:12px;color:var(--red)}
+#follow{font:14px Georgia,serif;padding-block:7px}
+#leave{font-size:24px;min-width:30px}
+@media(max-width:860px){
+  header img{width:86px;margin:0}
+  h1{margin-bottom:0}
+  #books{max-width:455px;width:100%;margin:8px auto 0;justify-content:space-around}
+  #books button{min-width:24%;font-size:15px}
+  #volume{display:none}
+  #menu{margin-top:0;padding:8px 6px}
+  #buttons{margin-block:5px 15px}
+}
+@media(max-width:480px){
+  main{padding-top:12px}
+  .tools{font-size:13px}
+  details button{font-size:12px}
+  details em{font-size:16px;max-width:49%}
+  #books button{font-size:14px}
+  #heading{margin-top:8px}
+  .ear{padding-top:14px}
+}
+@media(max-width:350px){
+  #book svg{display:none}
+  .tools{font-size:12px}
+  header img{width:60px}
+}
