@@ -77,7 +77,8 @@ $('size').onclick=()=>{
   frameBar();
 };
 function update(){
-  if(loop&&!a.paused&&a.currentTime>=times[loop[1]])a.currentTime=times[loop[0]-1];
+  if(pending!==null||retry)return;
+  if(loop&&!a.paused&&a.currentTime>=times[loop[1]]){jump(loop[0]);return;}
   show(a.currentTime);
 }
 function frame(){
@@ -88,33 +89,83 @@ function button(){
   $('play').setAttribute('aria-label',a.paused?'Play':'Pause');
   $('glyph').setAttribute('d',a.paused?'M6 3L21 12L6 21Z':'M5 3H10V21H5ZM14 3H19V21H14Z');
 }
+// A short buffer wait is normal. Allow one reload per movement only while
+// the listener is still playing it. No delayed callback ever calls play()
+// after a pause, manual seek, note, or change of movement.
+let timer=null,attempt=0,reloaded=false,retry=null,pending=null;
+function disarm(){
+  clearTimeout(timer);timer=null;
+}
+function monitor(){
+  if(timer!==null||a.paused||a.ended||retry)return;
+  const position=a.currentTime;
+  timer=setTimeout(()=>{
+    timer=null;
+    if(a.paused||a.ended||retry)return;
+    if(position!==a.currentTime||document.hidden||document.querySelector('dialog[open]')){
+      monitor();return;
+    }
+    if(reloaded){interrupted('Playback stalled.');return;}
+    reloadAt(pending??position);
+  },6500);
+}
+function reloadAt(t){
+  reloaded=true;
+  a.load();
+  seek(t,true);
+}
+function interrupted(message){
+  disarm();attempt++;
+  const b=loop?Math.min(loop[1],Math.max(loop[0],bar)):bar;
+  retry=()=>reloadAt(times[b-1]);
+  a.pause();button();
+  $('error').textContent=message+' ';
+  const action=make('button','Retry from bar '+b,$('error'),retry);
+  action.style.textDecoration='underline';
+}
 function start(){
+  if(retry){retry();return;}
+  const id=++attempt;
   $('error').textContent='';
   a.play().catch(err=>{
-    if(err.name!=='AbortError')$('error').textContent='Playback stopped. Press play to try again.';
+    if(id!==attempt)return;
+    if(err.name!=='AbortError')interrupted('Playback stopped.');
     button();
   });
+  monitor();
 }
-a.onplay=()=>{button();cancelAnimationFrame(raf);frame()};
-a.onpause=()=>{button();cancelAnimationFrame(raf)};
+a.onplay=()=>{button();cancelAnimationFrame(raf);frame();monitor()};
+a.onpause=()=>{if(a.paused){disarm();button();cancelAnimationFrame(raf)}};
+a.onloadedmetadata=()=>{
+  if(pending===null||!a.readyState)return;
+  const t=pending;pending=null;
+  if(Math.abs(a.currentTime-t)>.1)a.currentTime=t;
+};
 a.ontimeupdate=update;
 a.onended=()=>{
+  if(!a.ended||retry)return;
+  disarm();
+  if(a.currentTime+1<m.seconds){interrupted('The recording ended early.');return;}
   if(loop){jump(loop[0],true);return;}
   if(i+1<tracks.length)select(i+1,true);
 };
-a.onerror=()=>{$('error').textContent='The recording could not load. Check the connection and reopen the movement.'};
+a.onerror=()=>{if(a.error)interrupted('The recording could not load.')};
 function reset(){
   loop=null;$('repeat').textContent='Loop';$('repeat').classList.remove('active');$('loopbox').hidden=true;
 }
 function seek(t,play=false){
+  disarm();attempt++;
+  retry=null;$('error').textContent='';
   if(loop&&(t<times[loop[0]-1]||t>=times[loop[1]]))reset();
+  if(a.error)a.load();
+  pending=a.readyState===0?t:null;
   a.currentTime=t;show(t);
-  if(play)start();
+  if(play)start();else monitor();
 }
 function jump(b,play=false){seek(times[Math.min(count(m),Math.max(1,b))-1],play)}
 function select(j,play=false,at=1){
   if(j<0||j>=tracks.length)return;
-  reset();a.pause();row=-1;
+  reset();a.pause();row=-1;reloaded=false;
   i=j;m=tracks[i];times=ms(m);
   window.Recital?.select(i);
   $('menu').value=i;
