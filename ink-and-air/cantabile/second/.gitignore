@@ -1,0 +1,7 @@
+__pycache__/
+/edition/
+/work/
+/tests/
+/*.mp3
+/*.html
+/*.zip
