@@ -20,6 +20,7 @@
     get(k, d) { try { const v = localStorage.getItem('wtc:' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('wtc:' + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
     del(k) { try { localStorage.removeItem('wtc:' + k); } catch (e) { /* storage unavailable */ } },
+    trySet(k, v) { try { localStorage.setItem('wtc:' + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
   };
   const jsonCache = new Map();
   const loadJSON = url => {
@@ -32,6 +33,20 @@
     return textCache.get(url);
   };
   const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+  // Scripts used by only some views (the Moebius strip, the Theatre) load when first needed.
+  const scriptCache = new Map();
+  const loadScript = src => {
+    if (!scriptCache.has(src)) scriptCache.set(src, new Promise((resolve, reject) => {
+      const s = document.createElement('script'); s.src = src; s.async = true;
+      s.onload = () => resolve(); s.onerror = () => { scriptCache.delete(src); reject(new Error(src + ' did not load')); };
+      document.head.appendChild(s);
+    }));
+    return scriptCache.get(src);
+  };
+  function saveFile(blob, name) {   // hand the viewer a file (bookmarks export)
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
 
   // ------------------------------------------------------------------------------------------
   // Catalogue
@@ -78,6 +93,37 @@
     const barQ = score.meter[0] * 4 / score.meter[1];
     return { secOf, qOf, end, total: secOf(end), barQ, barOf: q => 1 + Math.floor(Math.max(0, Math.min(q, end - 1e-3)) / barQ + 1e-6) };
   }
+  // A rubato clock (renders/<name>.clock.json, written next to a render played with rubato):
+  // {step_quarters, seconds}, the audio second at every step of score time from quarter 0.  Linear
+  // between steps; past the last step it runs on at the last step's pace.  null if unusable.
+  function makeClock(c) {
+    const step = c && +c.step_quarters > 0 ? +c.step_quarters : 0.5;
+    const S = (c && Array.isArray(c.seconds) ? c.seconds : []).map(Number);
+    if (S.length < 2 || !S.every(isFinite) || S.some((s, k) => k && s < S[k - 1])) return null;
+    const n = S.length, lastQ = (n - 1) * step;
+    let pace = 0;
+    for (let k = n - 1; k > 0 && !(pace > 0); k--) pace = (S[k] - S[k - 1]) / step;
+    if (!(pace > 0)) return null;
+    const secOf = q => {
+      if (q <= 0) return S[0];
+      if (q >= lastQ) return S[n - 1] + (q - lastQ) * pace;
+      const x = q / step, k = Math.floor(x);
+      return S[k] + (S[k + 1] - S[k]) * (x - k);
+    };
+    const qOf = sec => {
+      if (sec <= S[0]) return 0;
+      if (sec >= S[n - 1]) return lastQ + (sec - S[n - 1]) / pace;
+      let lo = 0, hi = n - 1;                  // S[lo] <= sec < S[hi]
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= sec) lo = m; else hi = m; }
+      return (lo + (sec - S[lo]) / (S[hi] - S[lo])) * step;
+    };
+    return { secOf, qOf, step, seconds: S };
+  }
+  const clockCache = new Map();
+  const loadClock = url => {
+    if (!clockCache.has(url)) clockCache.set(url, loadJSON(url).then(makeClock).catch(() => null));
+    return clockCache.get(url);
+  };
 
   // ------------------------------------------------------------------------------------------
   // Live synth (the listening room's engine): any temperament, per-note cents, solo/mute
@@ -91,22 +137,65 @@
     'vallotti': 'Six narrowed fifths F–B, six pure. A gentle circulating temperament.',
     'meantone': 'Pure major thirds in the near keys, a howling wolf between G♯ and E♭. The system the well-tempered keyboard escaped.',
   };
+  // One note of the synth's keyboard sound, into dest (a voice's level).  elapsed > 0: a chased note,
+  // which enters at the level its decay has reached.  Returns the oscillator.
+  function sound(ctx, wave, dest, when, dur, hz, p, v, elapsed) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+    o.setPeriodicWave(wave); o.frequency.value = hz;
+    f.type = 'lowpass'; f.frequency.value = Math.min(9000, 900 + v * 40 + (p - 40) * 30);
+    const peak = Math.pow(v / 127, 1.6) * 0.16, tau = Math.max(0.25, Math.min(2.4, 1.9 - (p - 60) * 0.03));
+    g.gain.setValueAtTime(0, when);
+    if (elapsed > 0) {
+      const lvl = peak * 0.25 + peak * 0.75 * Math.exp(-elapsed / tau);
+      g.gain.linearRampToValueAtTime(lvl, when + 0.015); g.gain.setTargetAtTime(peak * 0.25, when + 0.015, tau);
+    } else { g.gain.linearRampToValueAtTime(peak, when + 0.005); g.gain.setTargetAtTime(peak * 0.25, when + 0.005, tau); }
+    const off = when + Math.max(0.05, dur); g.gain.setTargetAtTime(0, off, 0.07);
+    o.connect(f); f.connect(g); g.connect(dest); o.start(when); o.stop(off + 0.6);
+    return o;
+  }
+  function wavHeader(frames, rate) {   // 16-bit stereo PCM
+    const v = new DataView(new ArrayBuffer(44)), text = (i, s) => { for (const c of s) v.setUint8(i++, c.charCodeAt(0)); };
+    text(0, 'RIFF'); v.setUint32(4, 36 + frames * 4, true); text(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 4, true);
+    v.setUint16(32, 4, true); v.setUint16(34, 16, true); text(36, 'data'); v.setUint32(40, frames * 4, true);
+    return v.buffer;
+  }
   const Synth = {
     ctx: null, master: null, wave: null, live: new Set(), timer: null, playing: false,
     startCtx: 0, startPos: 0, ptr: 0, flat: [], score: null, timing: null, tempo: 1,
     temp: store.get('temp', 'bach-lehman'), state: {}, hasCents: false, onend: null, key: null,
+    buses: [], levels: {},
+    // The instrument's room: the same graph live and in the offline (WAV export) context.
+    graph(ctx) {
+      const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 4;
+      const master = ctx.createGain(); master.gain.value = 0.9;
+      const dry = ctx.createGain(); dry.gain.value = 0.8; const wet = ctx.createGain(); wet.gain.value = 0.22;
+      const rev = ctx.createConvolver(); const len = Math.floor(ctx.sampleRate * 2.2), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+      let seed = 0x2545f491;
+      const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+      for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let k = 0; k < len; k++) d[k] = (rnd() * 2 - 1) * Math.pow(1 - k / len, 3.2); }
+      rev.buffer = ir; master.connect(dry); master.connect(rev); rev.connect(wet); dry.connect(comp); wet.connect(comp); comp.connect(ctx.destination);
+      const n = 12, re = new Float32Array(n), im = new Float32Array(n);
+      [0, 1, .42, .26, .18, .1, .07, .045, .03, .02, .012, .008].forEach((a, k) => { im[k] = a; });
+      return { master, wave: ctx.createPeriodicWave(re, im) };
+    },
     ensure() {
       if (this.ctx) return;
       const ctx = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 4;
-      this.master = ctx.createGain(); this.master.gain.value = 0.9;
-      const dry = ctx.createGain(); dry.gain.value = 0.8; const wet = ctx.createGain(); wet.gain.value = 0.22;
-      const rev = ctx.createConvolver(); const len = Math.floor(ctx.sampleRate * 2.2), ir = ctx.createBuffer(2, len, ctx.sampleRate);
-      for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let k = 0; k < len; k++) d[k] = (Math.random() * 2 - 1) * Math.pow(1 - k / len, 3.2); }
-      rev.buffer = ir; this.master.connect(dry); this.master.connect(rev); rev.connect(wet); dry.connect(comp); wet.connect(comp); comp.connect(ctx.destination);
-      const n = 12, re = new Float32Array(n), im = new Float32Array(n);
-      [0, 1, .42, .26, .18, .1, .07, .045, .03, .02, .012, .008].forEach((a, k) => { im[k] = a; });
-      this.wave = ctx.createPeriodicWave(re, im);
+      const G = this.graph(ctx); this.master = G.master; this.wave = G.wave; this.buses = [];
+    },
+    // Per-voice level (the mixer's slider, 0..1.5), kept per movement on this device.
+    level(i) { const x = this.levels[i]; return typeof x === 'number' && isFinite(x) ? clamp(x, 0, 1.5) : 1; },
+    bus(i) {
+      let b = this.buses[i];
+      if (!b) { b = this.buses[i] = this.ctx.createGain(); b.gain.value = this.level(i); b.connect(this.master); }
+      return b;
+    },
+    setLevel(i, x) {
+      this.levels[i] = clamp(x, 0, 1.5);
+      const keep = {}; Object.keys(this.levels).forEach(k => { if (Math.abs(this.levels[k] - 1) > 1e-3) keep[k] = this.levels[k]; });
+      if (Object.keys(keep).length) store.set('lvl:' + this.key, keep); else store.del('lvl:' + this.key);
+      const b = this.buses[i]; if (b) b.gain.setTargetAtTime(this.level(i), this.ctx.currentTime, 0.03);
     },
     // Notes: [onset, performed length (quarters, = max(1/32, d * gate) as in render_music.py),
     // pitch, velocity, voice, cents or null].  score.perf (tools/build_app.py) carries the exact
@@ -114,6 +203,8 @@
     load(score, timing, key) {
       if (this.key === key) return;
       this.stop(); this.key = key; this.score = score; this.timing = timing; this.state = {}; this.startPos = 0;
+      this.buses.forEach(b => { try { b.disconnect(); } catch (e) { /* already gone */ } }); this.buses = [];
+      const lv = store.get('lvl:' + key, {}); this.levels = lv && typeof lv === 'object' ? lv : {};
       const flat = [];
       if (score.perf) score.perf.v.forEach((evs, i) => evs.forEach(e => flat.push([e[0], e[1], e[2], e[3], i, e.length > 4 ? e[4] : null])));
       else score.voices.forEach((v, i) => v.e.forEach(e => flat.push([e[0], Math.max(1 / 32, e[1] * 0.97), e[2], e[3], i, e.length > 4 ? e[4] : null])));
@@ -126,19 +217,59 @@
     // cents_reference "equal" (Fugue XXI's natural harmonics), and for Prelude IX, whose cents
     // are measured from the equal temperament it is rendered in.  An explicit 0 is a tagged note.
     hz(p, c) { const dev = CAT.temps[this.temp] || CAT.temps['equal']; return 440 * Math.pow(2, (p - 69 + (c !== null && c !== undefined ? c : dev[((p % 12) + 12) % 12]) / 100) / 12); },
-    note(when, dur, p, v, cents, elapsed) {
-      const ctx = this.ctx, o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
-      o.setPeriodicWave(this.wave); o.frequency.value = this.hz(p, cents);
-      f.type = 'lowpass'; f.frequency.value = Math.min(9000, 900 + v * 40 + (p - 40) * 30);
-      const peak = Math.pow(v / 127, 1.6) * 0.16, tau = Math.max(0.25, Math.min(2.4, 1.9 - (p - 60) * 0.03));
-      g.gain.setValueAtTime(0, when);
-      if (elapsed > 0) {   // a chased note: enter at the level its decay has reached
-        const lvl = peak * 0.25 + peak * 0.75 * Math.exp(-elapsed / tau);
-        g.gain.linearRampToValueAtTime(lvl, when + 0.015); g.gain.setTargetAtTime(peak * 0.25, when + 0.015, tau);
-      } else { g.gain.linearRampToValueAtTime(peak, when + 0.005); g.gain.setTargetAtTime(peak * 0.25, when + 0.005, tau); }
-      const off = when + Math.max(0.05, dur); g.gain.setTargetAtTime(0, off, 0.07);
-      o.connect(f); f.connect(g); g.connect(this.master); o.start(when); o.stop(off + 0.6);
+    note(when, dur, p, v, cents, elapsed, i) {
+      const o = sound(this.ctx, this.wave, this.bus(i), when, dur, this.hz(p, cents), p, v, elapsed);
       this.live.add(o); o.onended = () => this.live.delete(o);
+    },
+    // A WAV of quarters qa..qb as the synth would play it now (temperament, tempo, solo/mute, voice
+    // levels), plus `tail` seconds of decay.  Rendered offline in 20-second pieces, each with a
+    // 3-second run-in (the room's tail, notes already sounding) and crossfaded into the next over
+    // 2048 samples, as Ink & Air's Export Live WAV does; 44.1 kHz, 16-bit stereo.
+    async renderWav(qa, qb, tail, progress) {
+      const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!Ctx) throw new Error('this browser cannot render audio offline');
+      const T = this.timing, tempo = this.tempo, rate = 44100, s0 = T.secOf(qa), s1 = T.secOf(qb);
+      const n = Math.round(((s1 - s0) / tempo + tail) * rate);
+      const notes = [];
+      for (const x of this.flat) {
+        if (x[0] >= qb - 1e-9) break;
+        if (!this.audible(x[4])) continue;
+        const on = (T.secOf(x[0]) - s0) / tempo, off = (T.secOf(x[0] + x[1]) - s0) / tempo;
+        if (off > 0) notes.push([on, off, x]);
+      }
+      if (!notes.length || n <= 0) throw new Error('nothing sounds here (are all the voices muted?)');
+      const step = 20 * rate, overlap = 2048, run = 3 * rate, parts = [wavHeader(n, rate)];
+      let last = null, peak = 0, ticks = performance.now();
+      for (let j = 0; j < n; j += step) {
+        const size = Math.min(step, n - j), len = Math.min(step + overlap, n - j), pre = Math.min(j, run);
+        const ctx = new Ctx(2, pre + len, rate), G = this.graph(ctx), buses = [];
+        const bus = i => buses[i] || (buses[i] = (() => { const b = ctx.createGain(); b.gain.value = this.level(i); b.connect(G.master); return b; })());
+        const t0 = (j - pre) / rate, t1 = (j + len) / rate;
+        for (const [on, off, x] of notes) {
+          if (on >= t1) break;
+          if (off <= t0) continue;
+          const [, , p, v, i, c] = x, hz = this.hz(p, c);
+          if (on >= t0) sound(ctx, G.wave, bus(i), on - t0, off - on, hz, p, v, 0);
+          else sound(ctx, G.wave, bus(i), 0, off - t0, hz, p, v, t0 - on);
+        }
+        const buf = await ctx.startRendering();
+        const L = buf.getChannelData(0).subarray(pre), R = buf.getChannelData(1).subarray(pre);
+        const out = new DataView(new ArrayBuffer(4 * size));
+        for (let k = 0; k < size; k++) {
+          let a = L[k], b = R[k];
+          if (last && k < last[0].length) { const w = k / last[0].length; a = last[0][k] + (a - last[0][k]) * w; b = last[1][k] + (b - last[1][k]) * w; }
+          const fade = Math.min(1, (j + k) / 256, (n - 1 - j - k) / 1024);
+          a *= fade; b *= fade; peak = Math.max(peak, Math.abs(a), Math.abs(b));
+          out.setInt16(4 * k, Math.round(32767 * clamp(a, -1, 1)), true);
+          out.setInt16(4 * k + 2, Math.round(32767 * clamp(b, -1, 1)), true);
+        }
+        last = [L.slice(size, len), R.slice(size, len)];
+        parts.push(out.buffer);
+        if (progress) progress((j + size) / n);
+        if (performance.now() - ticks > 50) { await new Promise(r => setTimeout(r, 0)); ticks = performance.now(); }
+      }
+      if (!(peak > 1e-5)) throw new Error('nothing sounds here (are all the voices muted?)');
+      return new Blob(parts, { type: 'audio/wav' });
     },
     audible(i) {
       const st = this.state; const solos = Object.keys(st).filter(k => st[k] === 'solo');
@@ -160,7 +291,7 @@
       const T = this.timing, s0 = T.secOf(this.startPos);
       for (let k = 0; k < this.ptr; k++) {
         const [t, len, p, v, i, c] = this.flat[k];
-        if (t + len > this.startPos + 1e-6 && this.audible(i)) this.note(this.startCtx, (T.secOf(t + len) - s0) / this.tempo, p, v, c, (s0 - T.secOf(t)) / this.tempo);
+        if (t + len > this.startPos + 1e-6 && this.audible(i)) this.note(this.startCtx, (T.secOf(t + len) - s0) / this.tempo, p, v, c, (s0 - T.secOf(t)) / this.tempo, i);
       }
       clearInterval(this.timer); this.timer = setInterval(() => this.sched(), 30); this.sched();
     },
@@ -170,7 +301,7 @@
       while (this.ptr < this.flat.length) {
         const [t, len, p, v, i, c] = this.flat[this.ptr]; const st = T.secOf(t), when = this.startCtx + (st - s0) / this.tempo;
         if (when > ahead) break;
-        if (this.audible(i) && when >= this.ctx.currentTime - 0.02) this.note(when, (T.secOf(t + len) - st) / this.tempo, p, v, c, 0);
+        if (this.audible(i) && when >= this.ctx.currentTime - 0.02) this.note(when, (T.secOf(t + len) - st) / this.tempo, p, v, c, 0, i);
         this.ptr++;
       }
       if (this.pos() >= T.end + 0.5) { this.stop(); this.startPos = 0; if (this.onend) this.onend(); }
@@ -206,25 +337,57 @@
   const Player = {
     piece: null, version: 'current', score: null, timing: null, source: null, playing: false,
     pendingSeek: null, token: 0, lastSave: 0, lastPosState: 0, error: null,
+    clock: null,       // the rubato clock of the playing MP3, if it has one (else the tempo map maps it)
+    loop: null,        // {a, b} in score quarters: playback crossing b returns to a
+    lastQ: null, srcToken: 0,
     get queue() { return store.get('queue', 'pair'); },
     set queue(v) { store.set('queue', v); },
     isActive(p, version) { return !!this.piece && this.piece.id === p.id && this.version === version; },
     offset() { const e = this.source && this.source.entry; return e && e.start_q != null ? this.timing.secOf(e.start_q) : 0; },
+    // Positions are kept as "score seconds" (the tempo map's time, as the synth plays at 100 %); an MP3
+    // maps its own seconds to them through its rubato clock if it has one, else by its start offset.
+    a2s(a) { return this.clock ? this.timing.secOf(this.clock.qOf(a)) : a + this.offset(); },
+    s2a(s) { return this.clock ? this.clock.secOf(this.timing.qOf(s)) : s - this.offset(); },
+    audioNow() { return this.pendingSeek != null ? this.pendingSeek : (audio.currentTime || 0); },
     scoreSec() {
       if (!this.source) return 0;
       if (this.source.type === 'synth') return this.timing.secOf(Synth.pos());
-      return (this.pendingSeek != null ? this.pendingSeek : (audio.currentTime || 0)) + this.offset();
+      return this.a2s(this.audioNow());
     },
     q() {
       if (!this.timing) return 0;
       if (this.source && this.source.type === 'synth') return Synth.pos();
+      if (this.clock && this.source) return this.clock.qOf(this.audioNow());
       return this.timing.qOf(this.scoreSec());
+    },
+    // Seconds of score quarter q on the source's own time line (the clock and slider's seconds), and
+    // on its performance time line (the Theatre's: an MP3's own seconds, else score seconds).
+    tlOf(q) {
+      if (!this.source || this.source.type === 'synth') return this.timing.secOf(q) / Synth.tempo;
+      return this.clock ? this.clock.secOf(q) : this.timing.secOf(q) - this.offset();
+    },
+    perf() {
+      const ck = this.source && this.source.type === 'audio' ? this.clock : null;
+      return ck ? { id: 'clock:' + this.source.entry.clock, secOf: ck.secOf } : { id: 'tempo', secOf: this.timing.secOf };
     },
     timeline() {   // what the clock and the slider show, in the source's own seconds
       if (!this.source) return { cur: 0, dur: 0 };
       if (this.source.type === 'synth') return { cur: this.timing.secOf(Synth.pos()) / Synth.tempo, dur: this.timing.total / Synth.tempo };
-      const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : Math.max(1, this.timing.total - this.offset() + 3);
-      return { cur: this.pendingSeek != null ? this.pendingSeek : (audio.currentTime || 0), dur };
+      const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : Math.max(1, this.s2a(this.timing.total) + 3);
+      return { cur: this.audioNow(), dur };
+    },
+    clockOf(src) { return src && src.type === 'audio' && src.entry.clock ? loadClock(src.entry.clock) : Promise.resolve(null); },
+    setLoop(a, b) {
+      if (a == null || !this.timing) { this.loop = null; emit(); return; }
+      a = clamp(a, 0, this.timing.end); b = clamp(b, 0, this.timing.end);
+      this.loop = b - a > 0.05 ? { a: Math.min(a, b), b: Math.max(a, b) } : null;
+      this.lastQ = null; emit(); kick();
+    },
+    checkLoop() {   // playback crossing the loop's end returns to its start
+      if (!this.loop || !this.playing) { this.lastQ = null; return; }
+      const q = this.q();
+      if (this.lastQ != null && this.lastQ < this.loop.b && q >= this.loop.b) { this.lastQ = this.loop.a; this.seekQ(this.loop.a); return; }
+      this.lastQ = q;
     },
     load(p, version = 'current', opts = {}) {
       const promise = this.doLoad(p, version, opts);
@@ -239,10 +402,16 @@
       let score;
       try { score = await loadJSON(d.score); } catch (e) { this.error = 'Could not load the score.'; emit(); return; }
       if (token !== this.token) return;
+      const srcs = sourcesOf(p, version), source = chooseSource(srcs, opts.sourceKey);
+      const clock = await this.clockOf(source);
+      if (token !== this.token) return;
       this.piece = p; this.version = version; this.score = score; this.timing = makeTiming(score); this.error = null;
       this.touched = !!opts.autoplay;
-      const srcs = sourcesOf(p, version);
-      this.source = chooseSource(srcs, opts.sourceKey);
+      this.source = source; this.clock = clock; this.srcToken++;
+      this.lastQ = null;
+      const lp = opts.loop, end = this.timing.end;
+      this.loop = lp && isFinite(lp.a) && isFinite(lp.b) && lp.b - lp.a > 0.05 ? { a: clamp(lp.a, 0, end), b: clamp(lp.b, 0, end) } : null;
+      if (opts.posQ != null) opts.posSec = this.timing.secOf(opts.posQ);
       let pos = opts.posSec != null ? opts.posSec : savedPos(p, version);
       if (pos > this.timing.total - 2) pos = 0;
       this.resumedAt = opts.posSec == null && pos > 3 ? pos : 0;
@@ -261,8 +430,8 @@
         if (autoplay) this.play();
         return;
       }
-      const off = this.offset(), e = s.entry;
-      let target = scoreSecPos - off;
+      const e = s.entry;
+      let target = this.s2a(scoreSecPos);
       if (e.start_q != null && (target < 0 || scoreSecPos > this.timing.secOf(e.end_q))) target = 0;
       target = Math.max(0, target);
       const url = new URL(e.src, location.href).href;
@@ -298,7 +467,7 @@
       sec = Math.max(0, sec);
       if (this.source.type === 'synth') { Synth.seek(this.timing.qOf(sec)); }
       else {
-        const t = Math.max(0, sec - this.offset());
+        const t = Math.max(0, this.s2a(sec));
         if (audio.readyState >= 1 && isSeekable()) { audio.currentTime = Math.min(t, (audio.duration || t + 1) - 0.05); this.pendingSeek = null; }
         else this.pendingSeek = t;      // applied on loadedmetadata (or after the Blob swap)
       }
@@ -308,19 +477,22 @@
     seekBy(ds) {   // ds in source seconds
       if (!this.source) return;
       if (this.source.type === 'synth') this.seekScoreSec(this.scoreSec() + ds * Synth.tempo);
-      else this.seekScoreSec(this.scoreSec() + ds);
+      else this.seekScoreSec(this.a2s(this.audioNow() + ds));
     },
     seekTimeline(cur) {
       if (!this.source) return;
       if (this.source.type === 'synth') this.seekScoreSec(cur * Synth.tempo);
-      else this.seekScoreSec(cur + this.offset());
+      else this.seekScoreSec(this.a2s(cur));
     },
-    setSource(key) {
+    async setSource(key) {
       const srcs = sourcesOf(this.piece, this.version);
       const s = srcs.find(x => x.key === key); if (!s) return;
+      const tok = ++this.srcToken, piece = this.piece;
+      const clock = await this.clockOf(s);       // a rubato clock is fetched once, then cached
+      if (tok !== this.srcToken || piece !== this.piece) return;
       const pos = this.scoreSec(), was = this.playing;
       this.stopAll(false);
-      this.source = s; store.set('source', key);
+      this.source = s; this.clock = clock; store.set('source', key);
       this.setup(pos, was);
       setMediaMetadata();
       emit();
@@ -339,6 +511,7 @@
     },
     tick() {
       if (!this.playing) return;
+      this.checkLoop();
       this.save(false);
       const now = Date.now();
       if (now - this.lastPosState > 1000 && this.source && this.source.type === 'audio' && 'mediaSession' in navigator && navigator.mediaSession.setPositionState && isFinite(audio.duration) && audio.duration > 0) {
@@ -366,6 +539,7 @@
       if (follow) navigate(hrefOf(nx), true);
     },
     async ended() {
+      if (this.loop && this.loop.b >= this.timing.end - 0.05) { this.seekQ(this.loop.a); this.lastQ = this.loop.a; this.play(); return; }
       this.playing = false;
       if (this.piece) store.del(`pos:${this.piece.id}:${this.version}`);
       const nx = this.version === 'current' ? this.neighbour(1, this.queue) : null;
@@ -415,6 +589,8 @@
   audio.addEventListener('timeupdate', () => { if (!Player.playing) kick(); });
   audio.addEventListener('error', () => { if (audio.getAttribute('src')) { Player.error = 'This recording could not be loaded.'; Player.playing = false; emit(); } });
   window.addEventListener('pagehide', () => Player.save(true));
+  // Animation frames stop in a hidden tab, but a loop must still come round.
+  setInterval(() => { if (document.hidden) Player.checkLoop(); }, 100);
 
   function pauseVideos() { $$('video').forEach(v => { if (!v.paused) v.pause(); }); }
 
@@ -456,20 +632,51 @@
   }
 
   // ------------------------------------------------------------------------------------------
-  // Score view: the engraved strip (tiles + time_to_x), or the piano roll
+  // Score view: the engraved strip (tiles + time_to_x), the piano roll, or the Theatre
   // ------------------------------------------------------------------------------------------
+  // Theatre (app/theatre.js, from the Ink & Air edition by OpenAI Codex): which of its scenes each
+  // movement gets.  Pairs are their number; the appendix and the Moebius extra are 25-28.
+  const STAGE_NO = { 'table-canon': 25, 'tempo-canon': 26, 'contrapunctus-permutationum': 27, 'mobius': 28 };
+  const STAGE_ROMAN = { 25: 'A', 26: 'B', 27: 'C', 28: '∞' };
+  function stageOf(p) {
+    const g = groupOf(p), no = g.kind === 'pair' ? g.num : STAGE_NO[p.id];
+    if (!no) return null;
+    return { no, pre: p.slug.startsWith('prelude'), roman: STAGE_ROMAN[no] || g.roman, key: g.kind === 'pair' ? g.key : (p.key || ''), title: p.sub || p.short };
+  }
+  // The Theatre's view of a movement: every note as [on, off, pitch, velocity, voice, quarter,
+  // duration, subject, cents], with seconds from `secOf` (the tempo map, or an MP3's rubato clock).
+  function theatrePart(score, timing, stage, secOf) {
+    const subjQ = score.subj ? score.subj.reduce((a, x) => a + x[1], 0) : 8;
+    const ents = score.voices.map((_, i) => score.entries.filter(en => en[0] === i).map(en => en[1]));
+    const gates = new Map((score.gt || []).map(([d, g]) => [d, g]));
+    const e = [];
+    score.voices.forEach((v, i) => v.e.forEach(x => {
+      const [t, d, p, vel] = x, gate = x.length > 4 && x[4] != null ? x[4] : (gates.get(d) || 0.97);
+      const sub = ents[i].some(t0 => t >= t0 - 1e-6 && t < t0 + subjQ) ? 1 : 0;
+      e.push([secOf(t), secOf(t + Math.max(1 / 32, d * gate)), p, vel, i, t, d, sub, x.length > 5 ? x[5] : 0]);
+    }));
+    e.sort((a, b) => a[0] - b[0] || a[4] - b[4]);
+    const b = [];
+    for (let k = 0; k <= Math.ceil(timing.end * 2) + 4; k++) b.push(secOf(k / 2));
+    return Object.assign({ ed: 'ink', bar: timing.barQ, end: timing.end, duration: secOf(timing.end), b, e,
+      voices: score.voices.map(v => v.n || v.a || '') }, stage);
+  }
+
   class ScoreView {
-    constructor(host, { score, timing, strip, onSeek }) {
+    constructor(host, { score, timing, strip, stage, onSeek, onTap, perf, solo }) {
       this.host = host; this.score = score; this.timing = timing; this.strip = strip; this.onSeek = onSeek;
-      this.mode = strip ? store.get('scoremode', 'strip') : 'roll';
+      this.stage = stage; this.onTap = onTap; this.perf = perf; this.solo = solo || (() => -1);
+      this.mode = store.get('scoremode', strip ? 'strip' : 'roll');
       if (this.mode === 'strip' && !strip) this.mode = 'roll';
+      if (this.mode === 'theatre' && !stage) this.mode = strip ? 'strip' : 'roll';
       this.zoomK = store.get('zoom', 1);
-      this.q = 0; this.tx = 0; this.drag = null; this.tiles = new Map();
+      this.q = 0; this.tx = 0; this.drag = null; this.tiles = new Map(); this.loop = null;
       host.innerHTML = `
         <div class="score-tools">
           <div class="seg" role="group" aria-label="Score display">
             <button type="button" data-mode="strip" ${strip ? '' : 'disabled title="No engraved strip for this piece"'}>Score</button>
             <button type="button" data-mode="roll">Piano roll</button>
+            ${stage ? '<button type="button" data-mode="theatre" title="Moving pictures drawn by the voices (from the Ink &amp; Air edition by OpenAI Codex)">Theatre</button>' : ''}
           </div>
           <span class="score-hint">Drag or tap to move</span>
           <div class="seg zoom" role="group" aria-label="Zoom">
@@ -481,27 +688,61 @@
           <div class="score-scroll" tabindex="0" role="img" aria-label="Score following the music. Drag sideways or tap to move through the piece.">
             <div class="strip-track"></div>
             <canvas class="roll"></canvas>
+            <div class="loop-band" hidden></div>
           </div>
+          <canvas class="theatre" hidden role="img" aria-label="Theatre: a moving picture drawn by the voices. Tap to play or pause."></canvas>
           <div class="playhead" aria-hidden="true"></div>
-        </div>`;
+        </div>
+        <p class="theatre-credit small muted" hidden>Theatre: musical pictures from the Ink &amp; Air edition by OpenAI Codex, drawn live from the notes.</p>`;
       this.frame = $('.score-frame', host); this.scroll = $('.score-scroll', host);
-      this.track = $('.strip-track', host); this.canvas = $('.roll', host);
-      $$('[data-mode]', host).forEach(b => b.addEventListener('click', () => { this.mode = b.dataset.mode; store.set('scoremode', this.mode); this.layout(); }));
+      this.track = $('.strip-track', host); this.canvas = $('.roll', host); this.band = $('.loop-band', host);
+      this.tcanvas = $('canvas.theatre', host);
+      $$('[data-mode]', host).forEach(b => b.addEventListener('click', () => this.setMode(b.dataset.mode)));
       $$('[data-zoom]', host).forEach(b => b.addEventListener('click', () => this.zoom(+b.dataset.zoom)));
       this.bindPointer();
       this.onResize = () => this.layout();
       window.addEventListener('resize', this.onResize);
       this.layout();
     }
-    destroy() { window.removeEventListener('resize', this.onResize); }
-    zoom(dir) { this.zoomK = clamp(this.zoomK * (dir > 0 ? 1.25 : 0.8), 0.2, 4); store.set('zoom', this.zoomK); this.layout(); }
+    destroy() { window.removeEventListener('resize', this.onResize); this.dead = true; }
+    setMode(m) {
+      if (m === 'theatre' && !this.stage) return;
+      if (m === 'strip' && !this.strip) return;
+      this.mode = m; store.set('scoremode', m); this.layout();
+    }
+    cycleMode() {
+      const modes = ['strip', 'roll', 'theatre'].filter(m => (m !== 'strip' || this.strip) && (m !== 'theatre' || this.stage));
+      this.setMode(modes[(modes.indexOf(this.mode) + 1) % modes.length]);
+    }
+    zoom(dir) { if (this.mode === 'theatre') return; this.zoomK = clamp(this.zoomK * (dir > 0 ? 1.25 : 0.8), 0.2, 4); store.set('zoom', this.zoomK); this.layout(); }
     layout() {
+      const theatre = this.mode === 'theatre';
       const strip = this.mode === 'strip' && this.strip;
       $$('[data-mode]', this.host).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === this.mode)));
+      $$('[data-zoom]', this.host).forEach(b => { b.disabled = theatre; });
+      $('.score-hint', this.host).textContent = theatre ? 'Tap the picture to play or pause' : 'Drag or tap to move';
+      $('.theatre-credit', this.host).hidden = !theatre;
+      this.scroll.hidden = theatre; this.tcanvas.hidden = !theatre;
+      this.head = $('.playhead', this.host); this.head.hidden = theatre;
+      this.frame.classList.toggle('stage', theatre);
       this.track.hidden = !strip; this.canvas.hidden = !!strip;
-      const W = this.scroll.clientWidth || this.host.clientWidth || 320;
+      const W = this.frame.clientWidth || this.host.clientWidth || 320;
       this.W = W; this.playX = Math.round(Math.min(W * 0.3, 260));
-      this.head = $('.playhead', this.host);
+      if (theatre) {   // 16:9, at most about 60 % of the window's height
+        const d = Math.min(window.devicePixelRatio || 1, 2), Wt = Math.min(W, Math.round(Math.max(320, window.innerHeight * 0.6) * 16 / 9)), H = Math.round(Wt * 9 / 16);
+        this.tcanvas.width = Math.round(Wt * d); this.tcanvas.height = Math.round(H * d);
+        this.tcanvas.style.width = Wt + 'px'; this.tcanvas.style.height = H + 'px';
+        this.lastDraw = null;
+        if (typeof Theatre === 'undefined') {
+          if (!this.loadingStage) {
+            this.loadingStage = true;
+            loadScript('theatre.js').then(() => { this.loadingStage = false; if (!this.dead) { this.lastDraw = null; this.render(); } })
+              .catch(() => { this.loadingStage = false; if (!this.dead) this.setMode(this.strip ? 'strip' : 'roll'); });
+          }
+          const g = this.tcanvas.getContext('2d'); g.fillStyle = '#080f1f'; g.fillRect(0, 0, this.tcanvas.width, this.tcanvas.height);
+        }
+        this.render(); return;
+      }
       const maxH = clamp(Math.round(window.innerHeight * 0.48), 200, 560);
       if (strip) {
         const S = this.strip;
@@ -554,9 +795,15 @@
       while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xs[m] <= x) lo = m; else hi = m; }
       return ts[lo] + (ts[hi] - ts[lo]) * (x - xs[lo]) / (xs[hi] - xs[lo]);
     }
-    update(q, playing) { this.q = q; this.playing = playing; if (!this.drag || !this.drag.moved) this.render(); }
+    update(q, playing, loop) {
+      const lk = loop ? loop.a + ':' + loop.b : '';
+      if (lk !== this.loopKey) { this.loopKey = lk; this.loop = loop; this.lastTx = null; }
+      this.q = q; this.playing = playing; if (!this.drag || !this.drag.moved) this.render();
+      this.frame.dataset.q = q.toFixed(3);   // the quarter shown (read by the tests)
+    }
     minTx() { return Math.min(0, this.W - this.trackW); }
     render() {
+      if (this.mode === 'theatre') { this.drawTheatre(); return; }
       const dragging = this.drag && this.drag.moved;
       const X = this.qToX(this.q);
       const tx = dragging ? this.drag.tx : clamp(this.playX - X, this.minTx(), 0);
@@ -568,6 +815,26 @@
         this.track.style.transform = `translate3d(${tx.toFixed(1)}px,0,0)`;
         this.ensureTiles(tx);
       } else { this.tx = tx; this.drawRoll(tx); }
+      this.placeBand(tx);
+    }
+    placeBand(tx) {   // the loop, shaded over the strip or the roll
+      const L = this.loop;
+      if (!L) { this.band.hidden = true; return; }
+      const xa = this.qToX(L.a) + tx, xb = this.qToX(L.b) + tx;
+      this.band.hidden = xb < 0 || xa > this.W;
+      this.band.style.transform = `translateX(${xa.toFixed(1)}px)`; this.band.style.width = Math.max(2, xb - xa).toFixed(1) + 'px';
+    }
+    drawTheatre() {
+      if (typeof Theatre === 'undefined' || !this.stage) return;
+      const P = this.perf();
+      if (!this.part || this.partId !== P.id) { this.part = theatrePart(this.score, this.timing, this.stage, P.secOf); this.partId = P.id; this.lastDraw = null; }
+      const t = P.secOf(this.q), solo = this.solo(), now = performance.now();
+      const key = t.toFixed(3) + '|' + solo + '|' + this.tcanvas.width;
+      if (key === this.lastDraw) return;
+      if (this.playing && this.drawnAt && now - this.drawnAt < 30) { kick(); return; }   // about 30 pictures a second
+      this.lastDraw = key; this.drawnAt = now;
+      Theatre.draw(this.tcanvas.getContext('2d'), this.tcanvas.width, this.tcanvas.height, this.part, t, 'Theatre', solo, 1);
+      this.tcanvas.dataset.t = t.toFixed(3);   // the performance second drawn (read by the tests)
     }
     ensureTiles(tx) {
       const S = this.strip, s = this.s, a = -tx - this.W, b = -tx + 2 * this.W;
@@ -616,6 +883,7 @@
       const f = this.frame;
       f.addEventListener('pointerdown', e => {
         if (e.button !== 0 || e.target.closest('button')) return;
+        if (this.mode === 'theatre') { this.tap = { x: e.clientX, y: e.clientY, id: e.pointerId }; return; }
         this.drag = { x0: e.clientX, y0: e.clientY, tx0: this.tx, hx: this.lastHx || 0, moved: false, id: e.pointerId };
       });
       f.addEventListener('pointermove', e => {
@@ -625,6 +893,8 @@
         if (d.moved) { d.tx = clamp(d.tx0 + dx, this.minTx(), 0); this.lastTx = null; this.render(); }
       });
       const finish = (e, cancel) => {
+        const tp = this.tap; this.tap = null;
+        if (tp && tp.id === e.pointerId && !cancel && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) < 10 && this.onTap) { this.onTap(); return; }
         const d = this.drag; if (!d || d.id !== e.pointerId) return;
         this.drag = null; f.classList.remove('dragging');
         if (cancel) { this.lastTx = null; this.render(); return; }
@@ -719,6 +989,7 @@
   function setView(name, html) {
     if (View.destroy) View.destroy();
     View.name = name; View.pieceId = null; View.frame = null; View.destroy = null;
+    View.cycleMode = null; View.loopBars = null; View.loopEdge = null;
     main.innerHTML = html;
   }
 
@@ -801,7 +1072,8 @@
       </section>`).join('')}
       <footer class="site-foot">
         <p>Renders are synthesised from the written scores (piano: FluidR3 GM soundfont; binaural: voices placed around the listener). Scores, MIDI and MusicXML can be downloaded on each piece’s page. Source: <a href="${esc(CAT.repo)}" target="_blank" rel="noopener">${esc(CAT.repo.replace('https://', ''))}</a>.</p>
-        <p class="small">Keys: <kbd>Space</kbd> play/pause · <kbd>←</kbd>/<kbd>→</kbd> 5 s · <kbd>J</kbd>/<kbd>L</kbd> 10 s · <kbd>N</kbd>/<kbd>P</kbd> next/previous piece. Built ${esc(CAT.built)}.</p>
+        <p>The Möbius strip on the Möbius extra’s page, the Theatre pictures beside the score and piano roll, and the listening tools (Listen for, loops with saved passages, Find a tune, voice levels and WAV export from the live synth) come from the Ink &amp; Air edition by OpenAI Codex, adapted for this app.</p>
+        <p class="small">Keys: <kbd>Space</kbd> play/pause · <kbd>←</kbd>/<kbd>→</kbd> 5 s · <kbd>J</kbd>/<kbd>L</kbd> 10 s · <kbd>N</kbd>/<kbd>P</kbd> next/previous piece · <kbd>V</kbd> score, piano roll or Theatre · <kbd>R</kbd> loop four bars · <kbd>[</kbd>/<kbd>]</kbd> loop start/end. Built ${esc(CAT.built)}.</p>
       </footer>`);
     main.querySelector('[data-play-cycle]').addEventListener('click', () => { Player.queue = 'cycle'; startPiece(P(CAT.cycle[0]), { posSec: 0 }); });
     $$('[data-play-group]', main).forEach(b => b.addEventListener('click', () => {
@@ -867,6 +1139,7 @@
     const idx = ORDER.indexOf(p.id), prevP = ORDER[idx - 1] ? P(ORDER[idx - 1]) : null, nextP = ORDER[idx + 1] ? P(ORDER[idx + 1]) : null;
     const facts = [d.key, d.meter ? d.meter.join('/') : '', d.bpm ? '♩ = ' + Math.round(d.bpm) : '', d.voices + ' voices', d.bars ? d.bars + ' bars' : '', fmt(d.duration)].filter(Boolean);
     const downloads = d.downloads.concat(d.audio, p.video && !earlier ? p.video : []);
+    const stage = stageOf(p), ribbonOn = !!p.ribbon && !earlier;
     setView('piece', `
       <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">All pieces</a> <span aria-hidden="true">›</span> <span>${esc(groupLabel(g))}</span></nav>
       ${siblings.length > 1 ? `<nav class="tabs" aria-label="Movements">${siblings.map(s => `<a href="${hrefOf(s)}"${s.id === p.id ? ' aria-current="page"' : ''}>${esc(s.slug === 'prelude-tempered' ? 'Prelude, well-tempered' : s.group === 'pair' ? s.slug.replace(/^./, c => c.toUpperCase()) : s.short.replace(/\s*\(.*\)$/, ''))}</a>`).join('')}</nav>` : ''}
@@ -879,6 +1152,10 @@
         <button type="button" data-version="earlier" aria-pressed="${earlier}">Earlier version · ${p.earlier.voices} voices</button>
       </div>` : ''}
       <section class="player-panel" aria-label="Player">
+        ${ribbonOn ? `<figure class="ribbon-host">
+          <canvas class="ribbon" role="img" aria-label="The quartet engraved on a Möbius strip, turning with the music; the sounding notes light up. Drag sideways to turn it, double-tap to look closer."></canvas>
+          <figcaption class="small muted"><span>The score on a Möbius strip, from the Ink &amp; Air edition by OpenAI Codex. It follows whatever plays here: the walk, the strings, the live synth or the video below. Drag to turn it, double-tap to look closer.</span> <button type="button" class="linkish" data-ribbon-reset>Reset the view</button></figcaption>
+        </figure>` : ''}
         <div class="score-host"></div>
         <div class="transport">
           <button type="button" class="play-btn" aria-label="Play">${ICON.play}</button>
@@ -906,21 +1183,65 @@
           <div class="synth-row"><h3>Tuning</h3><div class="seg temps" role="group" aria-label="Temperament"></div></div>
           <p class="tnote small muted"></p>
           <div class="synth-row"><label class="tempo">Tempo <input type="range" min="50" max="140" step="5" value="100" aria-label="Synth tempo"><span class="tempoval">100%</span></label></div>
-          <div class="synth-row"><h3>Voices</h3><p class="small muted">Tap a voice to solo it, again to mute it, again to restore.</p></div>
+          <div class="synth-row"><h3>Voices</h3><p class="small muted">Tap a voice to solo it, again to mute it, again to restore. Its slider sets its level.</p></div>
           <div class="voices"></div>
+          <div class="synth-row export-row"><h3>Export WAV</h3>
+            <button type="button" class="chip" data-export="loop">The loop</button>
+            <button type="button" class="chip" data-export="all">The whole movement</button>
+            <a class="export-link" hidden></a>
+          </div>
+          <p class="small muted export-note">44.1 kHz stereo, rendered in your browser as the synth plays now: tuning, tempo, solo, mute and levels.</p>
+        </div>
+      </section>
+      <section class="tools" aria-label="Listening tools">
+        <div class="tooltabs" role="tablist" aria-label="Listening tools">
+          <button type="button" role="tab" id="tab-cues" aria-controls="pane-cues" data-tool="cues">Listen for</button>
+          <button type="button" role="tab" id="tab-loop" aria-controls="pane-loop" data-tool="loop">Loop</button>
+          <button type="button" role="tab" id="tab-find" aria-controls="pane-find" data-tool="find">Find a tune</button>
+        </div>
+        <div class="pane" role="tabpanel" id="pane-cues" aria-labelledby="tab-cues" data-pane="cues">
+          <div class="pane-head"><p class="small muted cue-intro">Moments marked in the score and every subject entry. Tap one to hear it.</p>
+            <div class="seg cue-filter" role="group" aria-label="Show"><button type="button" data-cf="all">All</button><button type="button" data-cf="mark">Moments</button><button type="button" data-cf="entry">Entries</button></div></div>
+          <ol class="cues"></ol>
+        </div>
+        <div class="pane" role="tabpanel" id="pane-loop" aria-labelledby="tab-loop" data-pane="loop" hidden>
+          <p class="loop-state"></p>
+          <div class="btn-row">
+            <button type="button" class="chip" data-loop="bars">Loop 4 bars from here <kbd>R</kbd></button>
+            <button type="button" class="chip" data-loop="a">Start here <kbd>[</kbd></button>
+            <button type="button" class="chip" data-loop="b">End here <kbd>]</kbd></button>
+            <button type="button" class="chip" data-loop="clear">Clear</button>
+          </div>
+          <div class="pane-head bm-head"><h3>Saved passages</h3>
+            <div class="btn-row"><button type="button" class="chip" data-bm="save">Save this passage</button><button type="button" class="chip" data-bm="export">Export</button><button type="button" class="chip" data-bm="import">Import</button><input type="file" class="bm-file" accept="application/json,.json" hidden></div></div>
+          <p class="small muted bm-note" role="status"></p>
+          <ul class="bookmarks"></ul>
+        </div>
+        <div class="pane" role="tabpanel" id="pane-find" aria-labelledby="tab-find" data-pane="find" hidden>
+          <p class="small muted">Tap or type 3–12 notes. The search finds the same intervals in any key, one voice at a time; rhythm is ignored, so a match can be a coincidence.</p>
+          <div class="keys" role="group" aria-label="Keyboard: tap notes to add them"></div>
+          <div class="find-row">
+            <input type="text" class="find-text" autocomplete="off" spellcheck="false" placeholder="e.g. C5 E♭5 G5 A♭5 B4" aria-label="Notes to find">
+            <button type="button" class="chip" data-find="back" aria-label="Remove the last note">⌫</button>
+            <button type="button" class="chip" data-find="clear">Clear</button>
+          </div>
+          <div class="find-row">
+            <select class="find-preset" aria-label="Examples"></select>
+            <label><input type="checkbox" class="find-inv" checked> Inverted</label>
+            <label><input type="checkbox" class="find-rev"> Backwards</label>
+            <label><input type="checkbox" class="find-cycle"> Whole cycle</label>
+          </div>
+          <p class="find-status small" role="status"></p>
+          <ol class="find-results"></ol>
         </div>
       </section>
       <section class="about" aria-labelledby="about-h">
         <h2 id="about-h">${earlier ? 'About the earlier version' : 'About this piece'}</h2>
         <div class="notes">${earlier ? '<p class="muted">Loading…</p>' : esc(p.notes).split(/\n\n+/).map(t => `<p>${t}</p>`).join('')}</div>
       </section>
-      <details class="entries-sec fullnotes" hidden>
-        <summary>Subject entries <span class="muted small entries-count"></span></summary>
-        <div class="entries"></div>
-      </details>
       ${!earlier && p.video.length ? `<section aria-labelledby="video-h"><h2 id="video-h">Video</h2>
-        ${p.video.map(v => `<video class="video" controls playsinline preload="metadata" src="${esc(v.src)}" aria-label="${esc(v.label)}"></video>`).join('')}
-        <p class="small muted">The score folding into a Möbius band as the walking render plays (it begins with an 8-second title).</p></section>` : ''}
+        ${p.video.map(v => `<video class="video" controls playsinline preload="metadata" src="${esc(v.src)}" data-offset="${+v.offset || 0}" aria-label="${esc(v.label)}"></video>`).join('')}
+        <p class="small muted">The score folding into a Möbius band as the walking render plays (it begins with an 8-second title)${ribbonOn ? '; the strip above follows it' : ''}.</p></section>` : ''}
       ${!earlier && p.images.length ? `<section aria-labelledby="img-h"><h2 id="img-h">${esc(p.images[0].label)}</h2>
         ${p.images.map(im => `<a href="${esc(im.src)}" target="_blank" rel="noopener"><img class="figure" src="${esc(im.src)}" alt="${esc(im.label)}: the listener’s path through the room" loading="lazy"></a>`).join('')}</section>` : ''}
       <section class="downloads" aria-labelledby="dl-h">
@@ -939,7 +1260,7 @@
     const isActive = () => Player.isActive(p, version);
     let score = null, timing = null, strip = null, sv = null, viewQ = 0, viewSrcKey = null, destroyed = false;
 
-    // Load the score (and strip), then attach the score view.
+    // Load the score (and strip), then attach the score view and the tools.
     const ready = Promise.all([loadJSON(d.score), !earlier && p.strip ? loadJSON(p.strip).catch(() => null) : Promise.resolve(null)]).then(([sc, st]) => {
       if (destroyed) return;
       score = sc; timing = makeTiming(sc); strip = st;
@@ -953,8 +1274,19 @@
       viewQ = timing.qOf(savedPos(p, version));
     }).then(() => {
       if (destroyed || !score) return;
-      sv = new ScoreView($('.score-host', root), { score, timing, strip, onSeek: q => { activate().then(() => Player.seekQ(q)); } });
-      renderEntries(); sync(); kick();
+      sv = new ScoreView($('.score-host', root), {
+        score, timing, strip, stage: earlier ? null : stage,
+        onSeek: q => { follow = null; activate().then(() => Player.seekQ(q)); },
+        onTap: () => { follow = null; if (isActive()) Player.toggle(); else activate(true); },
+        perf: () => isActive() && Player.source ? Player.perf() : { id: 'tempo', secOf: timing.secOf },
+        solo: () => {
+          if (!(isActive() && Player.source && Player.source.type === 'synth')) return -1;
+          const s = Object.keys(Synth.state).filter(k => Synth.state[k] === 'solo');
+          return s.length === 1 ? +s[0] : -1;
+        },
+      });
+      View.cycleMode = () => sv.cycleMode();
+      renderCues(); initFind(); renderBookmarks(); sync(); kick();
     }).catch(err => { $('.status', root).textContent = 'Could not load this piece: ' + err.message; });
 
     function activate(autoplay) {
@@ -963,13 +1295,15 @@
       if (pending) return pending.then(() => { if (autoplay) Player.play(); });
       return Player.load(p, version, { sourceKey: viewSrcKey || undefined, autoplay: !!autoplay, posSec: timing ? timing.secOf(viewQ) : undefined });
     }
+    const curQ = () => (isActive() ? Player.q() : viewQ);
+    const barQ = () => (timing ? timing.barQ : 4);
 
     // Sources
     const srcBox = $('.sources', root);
     const srcs = sourcesOf(p, version);
     srcBox.innerHTML = srcs.map(s => `<button type="button" role="radio" aria-checked="false" data-src="${esc(s.key)}" class="chip${s.entry && s.entry.headphones ? ' phones' : ''}${s.type === 'synth' ? ' synth' : ''}">${s.entry && s.entry.headphones ? ICON.phones : ''}${esc(s.label)}</button>`).join('');
     $$('[data-src]', srcBox).forEach(b => b.addEventListener('click', () => {
-      const key = b.dataset.src; store.set('source', key);
+      const key = b.dataset.src; store.set('source', key); follow = null;
       if (isActive()) Player.setSource(key);
       else { viewSrcKey = key; activate(true); }
     }));
@@ -984,7 +1318,9 @@
       } else if (sel && sel.entry && sel.entry.start_q != null) {
         hint.hidden = false; hint.textContent = 'A short excerpt (bars 66–72) for comparing the two tunings; the score follows it.';
       } else if (sel && sel.type === 'synth') {
-        hint.hidden = false; hint.textContent = 'Live synth: a simple keyboard sound made in your browser from the score, in any temperament, with any voice soloed or muted.';
+        hint.hidden = false; hint.textContent = 'Live synth: a simple keyboard sound made in your browser from the score, in any temperament, with any voice soloed, muted or set to its own level.';
+      } else if (sel && sel.entry && sel.entry.clock) {
+        hint.hidden = false; hint.textContent = 'Played with rubato: the score follows the recording’s own timing.';
       } else hint.hidden = true;
     }
     srcBox.addEventListener('keydown', e => {   // arrow keys move within the radio group
@@ -996,11 +1332,11 @@
 
     // Transport
     const playBtn = $('.play-btn', root), seek = $('.seek', root), clock = $('.clock', root);
-    playBtn.addEventListener('click', () => { if (isActive()) Player.toggle(); else activate(true); });
+    playBtn.addEventListener('click', () => { follow = null; if (isActive()) Player.toggle(); else activate(true); });
     $$('[data-seek]', root).forEach(b => b.addEventListener('click', () => activate().then(() => Player.seekBy(+b.dataset.seek))));
     $$('[data-skip]', root).forEach(b => b.addEventListener('click', () => activate().then(() => Player.skip(+b.dataset.skip))));
     let seeking = false;
-    seek.addEventListener('input', () => { seeking = true; activate().then(() => { const tl = Player.timeline(); Player.seekTimeline(seek.value / 1000 * tl.dur); seeking = false; }); });
+    seek.addEventListener('input', () => { seeking = true; follow = null; activate().then(() => { const tl = Player.timeline(); Player.seekTimeline(seek.value / 1000 * tl.dur); seeking = false; }); });
     $$('[data-queue]', root).forEach(b => b.addEventListener('click', () => { Player.queue = b.dataset.queue; sync(); }));
     $$('[data-version]', root).forEach(b => b.addEventListener('click', () => {
       const v = b.dataset.version; if (v === version) return;
@@ -1025,8 +1361,10 @@
       const vb = $('.voices', root);
       if (vb.dataset.for !== Synth.key) {
         vb.dataset.for = Synth.key;
-        vb.innerHTML = score.voices.map((v, i) => `<button type="button" class="voice" data-voice="${i}" aria-label="${esc(v.n)}: playing"><span class="sw" style="background:var(--v${1 + i % 9})"></span><span class="nm">${esc(v.n)}</span><span class="st">on</span></button>`).join('');
+        vb.innerHTML = score.voices.map((v, i) => `<div class="voice-cell"><button type="button" class="voice" data-voice="${i}" aria-label="${esc(v.n)}: playing"><span class="sw" style="background:var(--v${1 + i % 9})"></span><span class="nm">${esc(v.n)}</span><span class="st">on</span></button>`
+          + `<input type="range" class="vlevel" data-level="${i}" min="0" max="150" step="5" value="${Math.round(Synth.level(i) * 100)}" aria-label="${esc(v.n)}: level" title="${Math.round(Synth.level(i) * 100)}%"></div>`).join('');
         $$('[data-voice]', vb).forEach(b => b.addEventListener('click', () => { Synth.cycleVoice(+b.dataset.voice); Synth.restart(); syncSynth(); kick(); }));
+        $$('[data-level]', vb).forEach(r => r.addEventListener('input', () => { Synth.setLevel(+r.dataset.level, r.value / 100); r.title = r.value + '%'; r.setAttribute('aria-valuetext', r.value + '%'); }));
       }
       $$('[data-voice]', vb).forEach(b => {
         const i = +b.dataset.voice, st = Synth.state[i] || 'on', aud = Synth.audible(i);
@@ -1034,15 +1372,324 @@
         $('.st', b).textContent = st === 'on' ? (aud ? 'on' : 'off') : st;
         b.setAttribute('aria-label', `${score.voices[i].n}: ${st === 'solo' ? 'solo' : st === 'muted' ? 'muted' : aud ? 'playing' : 'silent'}`);
       });
+      const lb = $('[data-export="loop"]', root); lb.disabled = !Player.loop || exporting;
+      lb.title = Player.loop ? '' : 'Set a loop first (the Loop tab, or press R)';
     }
 
-    function renderEntries() {
-      const box = $('.entries', root), sec = $('.entries-sec', root);
-      if (!score.entries.length) { sec.hidden = true; return; }
-      sec.hidden = false;
-      $('.entries-count', sec).textContent = `(${score.entries.length}; tap one to jump there)`;
-      box.innerHTML = score.entries.slice(0, 120).map((en, k) => { const v = score.voices[en[0]]; return `<button type="button" class="entry" data-entry="${k}"><span class="bar">b${timing.barOf(en[1])}</span><span class="sw" style="background:var(--v${1 + en[0] % 9})"></span>${esc(v ? v.a : '')} <span class="lab">${esc(en[2])}</span></button>`; }).join('');
-      $$('[data-entry]', box).forEach(b => b.addEventListener('click', () => { const en = score.entries[+b.dataset.entry]; activate().then(() => Player.seekQ(en[1])); }));
+    // Export WAV (the live synth, offline): the loop or the whole movement.
+    let exporting = false, exportUrl = null;
+    $$('[data-export]', root).forEach(b => b.addEventListener('click', async () => {
+      if (exporting || !isActive() || !Player.source || Player.source.type !== 'synth') return;
+      const whole = b.dataset.export === 'all', L = Player.loop;
+      if (!whole && !L) return;
+      const qa = whole ? 0 : L.a, qb = whole ? timing.end : L.b, link = $('.export-link', root), note = $('.export-note', root);
+      const name = downloadName(p, { src: '', file: `${p.slug}${earlier ? '-earlier' : ''}-synth-${Synth.temp}${whole ? '' : `-b${timing.barOf(qa)}-${timing.barOf(qb - 1e-3)}`}.wav` });
+      exporting = true; syncSynth(); $$('[data-export]', root).forEach(x => { x.disabled = true; });
+      const label = b.textContent; link.hidden = true;
+      if (exportUrl) { URL.revokeObjectURL(exportUrl); exportUrl = null; }
+      try {
+        const blob = await Synth.renderWav(qa, qb, whole ? 2.5 : 0, f => { b.textContent = `Rendering ${Math.floor(f * 100)}%`; });
+        if (destroyed) return;
+        exportUrl = URL.createObjectURL(blob);
+        link.href = exportUrl; link.download = name; link.textContent = `Download ${name} (${fmtSize(blob.size)})`; link.hidden = false;
+        note.textContent = '44.1 kHz stereo, rendered in your browser as the synth plays now: tuning, tempo, solo, mute and levels.';
+      } catch (err) { note.textContent = 'The export did not work: ' + err.message + '.'; }
+      finally { exporting = false; b.textContent = label; $$('[data-export]', root).forEach(x => { x.disabled = false; }); syncSynth(); }
+    }));
+
+    // ---- Listening tools: Listen for, Loop (with saved passages), Find a tune ----
+    const toolBtns = $$('[data-tool]', root);
+    function showTool(name) {
+      if (!toolBtns.some(b => b.dataset.tool === name)) name = 'cues';
+      toolBtns.forEach(b => { const on = b.dataset.tool === name; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+      $$('[data-pane]', root).forEach(x => { x.hidden = x.dataset.pane !== name; });
+      store.set('tool', name);
+    }
+    toolBtns.forEach(b => b.addEventListener('click', () => showTool(b.dataset.tool)));
+    $('.tooltabs', root).addEventListener('keydown', e => {
+      if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      const i = toolBtns.indexOf(document.activeElement); if (i < 0) return;
+      e.preventDefault(); e.stopPropagation();
+      const b = toolBtns[(i + (e.key === 'ArrowLeft' ? -1 : 1) + toolBtns.length) % toolBtns.length]; b.focus(); showTool(b.dataset.tool);
+    });
+    showTool(store.get('tool', 'cues'));
+
+    // Listen for: the score's markers and subject entries, time-stamped on the source playing.
+    let cues = [], cueFilter = store.get('cuefilter', 'all'), cueNow = -1, stampKey = '';
+    function renderCues() {
+      cues = score.markers.map(([t, label]) => ({ t, label, kind: 'mark' }))
+        .concat(score.entries.map(([v, t, label]) => ({ t, label, kind: 'entry', v })))
+        .sort((a, b) => a.t - b.t || (a.kind === 'mark' ? -1 : 1));
+      const both = score.markers.length && score.entries.length;
+      $('.cue-filter', root).hidden = !both;
+      if (!both) cueFilter = 'all';
+      $('.cue-intro', root).textContent = !cues.length ? 'This score marks no moments and no subject entries. Try Loop or Find a tune.'
+        : `${score.markers.length ? 'Moments marked in the score' : ''}${both ? ' and ' : ''}${score.entries.length ? (score.markers.length ? 'every subject entry' : 'Every subject entry') : ''}. Tap one to hear it.`;
+      const ol = $('.cues', root);
+      ol.innerHTML = cues.map((c, k) => {
+        const v = c.kind === 'entry' ? score.voices[c.v] : null;
+        return `<li data-kind="${c.kind}"><button type="button" class="cue ${c.kind}" data-cue="${k}" data-q="${c.t}"><span class="stamp"></span><span class="bar">b${timing.barOf(c.t)}</span>${v ? `<span class="sw" style="background:var(--v${1 + c.v % 9})"></span><span class="who">${esc(v.a)}</span>` : ''}<span class="lab">${esc(c.label)}</span></button></li>`;
+      }).join('');
+      $$('[data-cue]', ol).forEach(b => b.addEventListener('click', () => {
+        const c = cues[+b.dataset.cue]; follow = null;
+        activate().then(() => { Player.seekQ(c.t); if (!Player.playing) Player.play(); });
+      }));
+      setCueFilter(cueFilter); stampKey = '';
+    }
+    function setCueFilter(f) {
+      cueFilter = f; store.set('cuefilter', f);
+      $$('[data-cf]', root).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cf === f)));
+      $$('.cues li', root).forEach(li => { li.hidden = f !== 'all' && li.dataset.kind !== f; });
+    }
+    $$('[data-cf]', root).forEach(b => b.addEventListener('click', () => setCueFilter(b.dataset.cf)));
+    function stampCues() {   // the times shown follow the source (an MP3's own clock, or the synth's tempo)
+      const act = isActive() && Player.source;
+      const key = act ? `${Player.source.key}|${Player.clock ? 1 : 0}|${Synth.tempo}` : 'view';
+      if (key === stampKey || !cues.length) return;
+      stampKey = key;
+      const tl = q => (act ? Player.tlOf(q) : timing.secOf(q));
+      $$('.cues .stamp', root).forEach((s, k) => { s.textContent = fmt(tl(cues[k].t)); });
+    }
+    function markCue(q) {
+      let k = -1;
+      for (let i = 0; i < cues.length && cues[i].t <= q + 1e-6; i++) k = i;
+      if (k === cueNow) return;
+      const bs = $$('.cues .cue', root);
+      if (bs[cueNow]) { bs[cueNow].classList.remove('now'); bs[cueNow].removeAttribute('aria-current'); }
+      if (bs[k]) { bs[k].classList.add('now'); bs[k].setAttribute('aria-current', 'true'); }
+      cueNow = k;
+    }
+
+    // Loop: A-B in score quarters, so it holds whichever source plays.
+    function loopBars() {
+      activate().then(() => {
+        if (Player.loop) { Player.setLoop(null); return; }
+        const q = Player.q(), a = Math.max(0, Math.floor(q / barQ() + 1e-6) * barQ());
+        Player.setLoop(a, Math.min(timing.end, a + 4 * barQ()));
+        if (!Player.playing) Player.play();
+      });
+    }
+    function loopEdge(which) {
+      activate().then(() => {
+        const q = Player.q(), L = Player.loop, note = $('.loop-state', root);
+        if (which === 'a') {
+          if (!L) Player.setLoop(q, Math.min(timing.end, q + 4 * barQ()));
+          else if (q < L.b - 0.1) Player.setLoop(q, L.b);
+          else { note.textContent = 'The start must come before the end of the loop.'; return; }
+        } else {
+          if (!L) Player.setLoop(Math.max(0, q - 4 * barQ()), q);
+          else if (q > L.a + 0.1) Player.setLoop(L.a, q);
+          else { note.textContent = 'The end must come after the start of the loop.'; return; }
+          Player.seekQ(Player.loop.a);
+        }
+      });
+    }
+    $$('[data-loop]', root).forEach(b => b.addEventListener('click', () => {
+      const k = b.dataset.loop;
+      if (k === 'bars') loopBars(); else if (k === 'clear') { if (isActive()) Player.setLoop(null); } else loopEdge(k);
+    }));
+    View.loopBars = loopBars; View.loopEdge = loopEdge;
+    function syncLoop() {
+      const L = isActive() ? Player.loop : null, st = $('.loop-state', root);
+      if (!timing) return;
+      st.innerHTML = L ? `<strong>Looping bars ${timing.barOf(L.a)}–${timing.barOf(L.b - 1e-3)}</strong> <span class="muted">(${fmt(Player.tlOf(L.a))}–${fmt(Player.tlOf(L.b))})</span>. Playback returns to the start each time it reaches the end.`
+        : 'No loop. <kbd>R</kbd> repeats four bars from where you are; <kbd>[</kbd> and <kbd>]</kbd> set its start and end.';
+      $('[data-loop="clear"]', root).disabled = !L;
+      if (L) { st.dataset.a = L.a; st.dataset.b = L.b; } else { delete st.dataset.a; delete st.dataset.b; }
+    }
+
+    // Saved passages: kept on this device (when the browser allows) and exportable as a file.
+    const validBm = b => !!b && typeof b === 'object' && typeof b.id === 'string' && !!CAT.pieces[b.id]
+      && (b.v === 'current' || (b.v === 'earlier' && !!CAT.pieces[b.id].earlier))
+      && Number.isFinite(b.a) && Number.isFinite(b.b) && b.a >= 0 && b.b > b.a && b.b < 1e5
+      && (b.src == null || typeof b.src === 'string') && (b.made == null || typeof b.made === 'string');
+    const bmAll = () => { const v = store.get('bookmarks', []); return Array.isArray(v) ? v.filter(validBm).slice(0, 200) : []; };
+    function bmPut(list, msg) {
+      const okSaved = store.trySet('bookmarks', list.slice(0, 200));
+      $('.bm-note', root).textContent = okSaved ? (msg || '') : 'This browser is not keeping data for this site, so passages last only until you leave. Use Export to keep them.';
+      if (!okSaved) bmMemory = list;
+      renderBookmarks();
+    }
+    let bmMemory = null;
+    const bmList = () => bmMemory || bmAll();
+    function bmLabel(b) {
+      const q = P(b.id), m = (dataOf(q, b.v).meter || [4, 4]), bq = m[0] * 4 / m[1];
+      const ba = 1 + Math.floor(b.a / bq + 1e-6), bb = 1 + Math.floor((b.b - 1e-3) / bq + 1e-6);
+      return `${pieceLabel(q)}${b.v === 'earlier' ? ' (earlier version)' : ''} · ${ba === bb ? 'bar ' + ba : `bars ${ba}–${bb}`}`;
+    }
+    function renderBookmarks() {
+      const list = bmList(), ul = $('.bookmarks', root);
+      $('[data-bm="export"]', root).disabled = !list.length;
+      ul.innerHTML = list.length ? list.map((b, i) => `<li><button type="button" class="bm-go" data-bm-go="${i}"><span>${esc(bmLabel(b))}</span>${b.src && b.src !== 'synth' ? '' : '<span class="muted small"> · live synth</span>'}</button><button type="button" class="linkish small" data-bm-del="${i}" aria-label="Remove ${esc(bmLabel(b))}">Remove</button></li>`).join('')
+        : '<li class="muted small">Save a passage to come back to it: it keeps the piece, the loop and the recording.</li>';
+      $$('[data-bm-go]', ul).forEach(x => x.addEventListener('click', () => openBookmark(list[+x.dataset.bmGo])));
+      $$('[data-bm-del]', ul).forEach(x => x.addEventListener('click', () => { const l = bmList().slice(); l.splice(+x.dataset.bmDel, 1); bmPut(l, 'Removed.'); }));
+    }
+    function openBookmark(b) {
+      const q = P(b.id), loop = { a: b.a, b: b.b };
+      if (q.id === p.id && b.v === version) {
+        activate().then(() => {
+          const go = () => { Player.setLoop(loop.a, loop.b); Player.seekQ(loop.a); Player.play(); };
+          if (b.src && Player.source.key !== b.src && sourcesOf(p, version).some(s => s.key === b.src)) Player.setSource(b.src).then(go); else go();
+        });
+        return;
+      }
+      Player.load(q, b.v, { sourceKey: b.src || undefined, autoplay: true, posQ: b.a, loop }).then(() => kick());
+      navigate(hrefOf(q, b.v));
+    }
+    $('[data-bm="save"]', root).addEventListener('click', () => {
+      activate().then(() => {
+        const L = Player.loop, q = Player.q();
+        const b = { id: p.id, v: version, a: L ? L.a : Math.max(0, Math.floor(q / barQ() + 1e-6) * barQ()), b: L ? L.b : 0, src: Player.source ? Player.source.key : null, made: new Date().toISOString().slice(0, 10) };
+        if (!L) b.b = Math.min(timing.end, b.a + 4 * barQ());
+        bmPut([b].concat(bmList()), `Saved: ${bmLabel(b)}.`);
+      });
+    });
+    $('[data-bm="export"]', root).addEventListener('click', () => {
+      const list = bmList(); if (!list.length) return;
+      saveFile(new Blob([JSON.stringify({ app: 'The Well-Tempered clAIvier', kind: 'passages', version: 1, passages: list }, null, 1)], { type: 'application/json' }), 'clavier-passages.json');
+    });
+    const bmFile = $('.bm-file', root);
+    $('[data-bm="import"]', root).addEventListener('click', () => bmFile.click());
+    bmFile.addEventListener('change', async () => {
+      const f = bmFile.files && bmFile.files[0]; bmFile.value = '';
+      if (!f) return;
+      try {
+        if (f.size > 1e6) throw new Error('too large');
+        const x = JSON.parse(await f.text()), arr = Array.isArray(x) ? x : x && x.passages;
+        if (!Array.isArray(arr)) throw new Error('not a passages file');
+        const good = arr.filter(validBm).map(b => ({ id: b.id, v: b.v, a: b.a, b: b.b, src: b.src || null, made: b.made || null }));
+        const have = bmList(), key = b => `${b.id}|${b.v}|${b.a}|${b.b}`, seen = new Set(have.map(key));
+        const add = good.filter(b => !seen.has(key(b)));
+        bmPut(add.concat(have), `Imported ${add.length} passage${add.length === 1 ? '' : 's'}${good.length < arr.length ? ` (${arr.length - good.length} not recognised)` : ''}.`);
+      } catch (err) { $('.bm-note', root).textContent = 'Choose a passages file exported from this app.'; }
+    });
+
+    // Find a tune: an interval pattern of 3-12 notes, in any key, inverted or backwards.
+    const NOTE = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+    const noteName = m => NOTE[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+    let query = [], findToken = 0;
+    const presets = [];
+    function initFind() {
+      const keys = $('.keys', root); let white = 0, html = '';
+      for (let m = 60; m < 84; m++) {
+        const black = [1, 3, 6, 8, 10].includes(m % 12);
+        html += `<button type="button" class="key${black ? ' black' : ''}" data-key="${m}" aria-label="${noteName(m)}" title="${noteName(m)}" style="left:${((white - (black ? 0.32 : 0)) * 100 / 14).toFixed(3)}%;width:${((black ? 0.64 : 1) * 100 / 14).toFixed(3)}%">${m % 12 === 0 ? `<span>C${m / 12 - 1}</span>` : ''}</button>`;
+        if (!black) white++;
+      }
+      keys.innerHTML = html;
+      $$('[data-key]', keys).forEach(b => b.addEventListener('click', () => {
+        const m = +b.dataset.key; if (query.length >= 12) query = [];
+        query.push(m); preview(m); $('.find-preset', root).value = ''; showQuery(); search();
+      }));
+      presets.length = 0;
+      if (score.subj && score.subj.length >= 3) presets.push(['subject', 'This movement’s subject', score.subj.slice(0, 12).map(x => x[0])]);
+      presets.push(['fugue-1', 'The subject of Fugue I', null], ['bach', 'B–A–C–H', [70, 69, 72, 71]], ['royal', 'The Royal Theme’s head (Musical Offering)', [72, 75, 79, 80, 71]]);
+      $('.find-preset', root).innerHTML = '<option value="">Examples…</option>' + presets.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+      showQuery(); search();
+    }
+    function preview(m) {
+      try {
+        Synth.ensure(); if (Synth.ctx.state === 'suspended') Synth.ctx.resume();
+        sound(Synth.ctx, Synth.wave, Synth.master, Synth.ctx.currentTime + 0.02, 0.3, Synth.hz(m, null), m, 76, 0);
+      } catch (e) { /* no audio: the search still works */ }
+    }
+    function showQuery() { $('.find-text', root).value = query.map(noteName).join(' '); }
+    function parseNotes(text) {   // "C5 Eb5 G5 Ab5 B4", "c es g as h": without an octave, the nearest
+      const out = []; let prev = null;
+      for (const tok of text.replace(/[,;]+/g, ' ').trim().split(/\s+/).filter(Boolean)) {
+        const m = tok.match(/^([A-Ha-h])(♯|#|is|♭|b|es|s)?(\d)?$/);
+        if (!m) return { bad: tok };
+        let pc = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11, h: 11 }[m[1].toLowerCase()];
+        if (m[2]) pc += /♯|#|is/.test(m[2]) ? 1 : -1;
+        let x;
+        if (m[3] != null) x = 12 * (+m[3] + 1) + pc;
+        else if (prev == null) x = 60 + pc;
+        else { x = prev + (((pc - prev) % 12) + 12) % 12; if (x - prev > 6) x -= 12; }
+        out.push(x); prev = x;
+      }
+      return { notes: out };
+    }
+    $('.find-text', root).addEventListener('input', e => {
+      const r = parseNotes(e.target.value); $('.find-preset', root).value = '';
+      if (r.bad) { $('.find-status', root).textContent = `“${r.bad}” is not a note. Write letters with ♯/# or ♭/b and an optional octave, e.g. C5 E♭5 G5.`; $('.find-results', root).innerHTML = ''; return; }
+      query = r.notes.slice(0, 12); search();
+    });
+    $('.find-text', root).addEventListener('change', showQuery);
+    $('[data-find="back"]', root).addEventListener('click', () => { query.pop(); $('.find-preset', root).value = ''; showQuery(); search(); });
+    $('[data-find="clear"]', root).addEventListener('click', () => { query = []; $('.find-preset', root).value = ''; showQuery(); search(); });
+    $('.find-preset', root).addEventListener('change', async e => {
+      const pr = presets.find(x => x[0] === e.target.value); if (!pr) return;
+      if (pr[2]) query = pr[2].slice();
+      else { const f1 = P('fugue-1'); const sc = f1 ? await loadJSON(f1.score).catch(() => null) : null; query = sc && sc.subj ? sc.subj.slice(0, 12).map(x => x[0]) : []; }
+      showQuery(); search();
+    });
+    ['.find-inv', '.find-rev', '.find-cycle'].forEach(s => $(s, root).addEventListener('change', search));
+    const linesOf = new WeakMap();
+    function voiceLines(sc) {   // each voice's notes in onset order
+      if (!linesOf.has(sc)) linesOf.set(sc, sc.voices.map(v => v.e.slice().sort((a, b) => a[0] - b[0] || b[2] - a[2])));
+      return linesOf.get(sc);
+    }
+    function findIn(sc, steps) {
+      const out = [], n = steps[0].steps.length;
+      voiceLines(sc).forEach((line, vi) => {
+        for (let k = 0; k + n <= line.length; k++) {
+          for (const { steps: st, kind } of steps) {
+            let hit = true;
+            for (let i = 1; i < n; i++) if (line[k + i][2] - line[k][2] !== st[i]) { hit = false; break; }
+            if (hit) { out.push({ v: vi, t: line[k][0], p: line[k][2], kind }); break; }
+          }
+        }
+      });
+      return out.sort((a, b) => a.t - b.t || a.v - b.v);
+    }
+    async function search() {
+      const token = ++findToken, status = $('.find-status', root), ol = $('.find-results', root);
+      const inv = $('.find-inv', root).checked, rev = $('.find-rev', root).checked, cycle = $('.find-cycle', root).checked;
+      ol.innerHTML = '';
+      if (query.length < 3) { status.textContent = query.length ? 'Add at least three notes.' : 'Try the examples, or the subject of this movement.'; return; }
+      const vecs = [];
+      for (const back of [false, true]) for (const ii of [false, true]) {
+        if ((back && !rev) || (ii && !inv)) continue;
+        const a = back ? query.slice().reverse() : query, steps = a.map(x => (x - a[0]) * (ii ? -1 : 1));
+        if (!vecs.some(v => v.steps.every((s, i) => s === steps[i]))) vecs.push({ steps, kind: back ? (ii ? 'backwards, inverted' : 'backwards') : (ii ? 'inverted' : 'direct') });
+      }
+      let found = [];
+      if (!cycle) found = findIn(score, vecs).map(r => Object.assign(r, { id: p.id, sc: score, tm: timing, here: true }));
+      else {
+        const ids = CAT.cycle.concat(CAT.groups.filter(x => x.kind === 'extras').flatMap(x => x.pieces));
+        for (let i = 0; i < ids.length; i++) {
+          if (token !== findToken || destroyed) return;
+          status.textContent = `Searching the cycle… ${i + 1}/${ids.length}`;
+          const q = P(ids[i]), here = q.id === p.id && version === 'current';
+          const sc = here ? score : await loadJSON(q.score).catch(() => null);
+          if (!sc) continue;
+          const tm = here ? timing : makeTiming(sc);
+          found = found.concat(findIn(sc, vecs).map(r => Object.assign(r, { id: q.id, sc, tm, here })));
+        }
+      }
+      if (token !== findToken || destroyed) return;
+      status.textContent = `${found.length} match${found.length === 1 ? '' : 'es'} ${cycle ? 'in the cycle' : 'in this movement'} for ${query.map(noteName).join(' ')}${found.length ? '. Tap one to hear it.' : '. Try fewer notes, or allow inversions.'}`;
+      let shown = 0;
+      const more = () => {
+        const stop = Math.min(found.length, shown + 100);
+        const html = [];
+        for (; shown < stop; shown++) {
+          const r = found[shown], v = r.sc.voices[r.v];
+          html.push(`<li><button type="button" class="hit" data-hit="${shown}" data-q="${r.t}" data-piece="${r.id}">${cycle ? `<span class="pc">${esc(P(r.id).short)}</span>` : ''}<span class="bar">b${r.tm.barOf(r.t)}</span><span class="sw" style="background:var(--v${1 + r.v % 9})"></span><span class="who">${esc(v ? v.n : '')}</span><span class="muted">${r.kind} · ${NOTE[r.p % 12]}</span>${r.here ? `<span class="stamp">${fmt(isActive() && Player.source ? Player.tlOf(r.t) : timing.secOf(r.t))}</span>` : ''}</button></li>`);
+        }
+        const old = $('.find-more', ol); if (old) old.remove();
+        ol.insertAdjacentHTML('beforeend', html.join('') + (shown < found.length ? `<li class="find-more"><button type="button" class="linkish">Show more (${found.length - shown})</button></li>` : ''));
+        const mb = $('.find-more button', ol); if (mb) mb.addEventListener('click', more);
+      };
+      ol.onclick = e => {
+        const b = e.target.closest('[data-hit]'); if (!b) return;
+        const r = found[+b.dataset.hit]; $$('.hit', ol).forEach(x => x.classList.toggle('now', x === b));
+        const at = Math.max(0, r.t - 0.5);
+        if (r.here) { follow = null; activate().then(() => { Player.seekQ(at); if (!Player.playing) Player.play(); }); }
+        else startPiece(P(r.id), { posQ: at });
+      };
+      more();
     }
 
     // Notes
@@ -1059,11 +1706,65 @@
       const path = earlier ? d.notes_md : p.notes_md;
       loadText(path).then(t => { if (!destroyed) $('.md', det).innerHTML = md(t, dirOf(path)); }).catch(() => { $('.md', det).innerHTML = '<p class="error">Could not load the notes.</p>'; });
     });
-    $$('video', root).forEach(v => v.addEventListener('play', () => { if (Player.playing) Player.pause(); }));
+
+    // The video: it pauses the player, and while it is the last thing played the strip, the
+    // Moebius ribbon and the Theatre follow it (its walk audio starts after the title, data-offset).
+    let follow = null;
+    const videoQ = v => timing ? timing.qOf(Math.max(0, v.currentTime - (+v.dataset.offset || 0))) : 0;
+    const videoLoop = () => { if (destroyed || !follow || follow.paused) return; frame(); requestAnimationFrame(videoLoop); };
+    $$('video', root).forEach(v => {
+      v.addEventListener('play', () => { if (Player.playing) Player.pause(); follow = v; videoLoop(); });
+      v.addEventListener('seeked', () => { follow = v; frame(); });
+      v.addEventListener('pause', () => frame());
+    });
+
+    // The Moebius strip (app/ribbon.js, from the Ink & Air edition by OpenAI Codex).
+    let ribbon = null, ribbonLast = '', ribbonAt = 0, ribbonCost = 30, ribbonSeen = true, ribbonObs = null;
+    const rCanvas = $('canvas.ribbon', root);
+    function sizeRibbon() {
+      if (!rCanvas) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5), w = rCanvas.clientWidth, hh = rCanvas.clientHeight;
+      if (!w || !hh) return;
+      const W = Math.round(w * dpr), H = Math.round(hh * dpr);
+      if (rCanvas.width !== W || rCanvas.height !== H) { rCanvas.width = W; rCanvas.height = H; ribbonLast = ''; }
+    }
+    function drawRibbon(q, playing, force) {
+      if (!ribbon || !ribbonSeen || !timing) return;
+      const now = performance.now();
+      if (!force && playing && now - ribbonAt < Math.max(45, ribbonCost * 1.6)) { kick(); return; }
+      const bar = 1 + q / timing.barQ, key = bar.toFixed(4) + '|' + rCanvas.width + 'x' + rCanvas.height;
+      if (!force && key === ribbonLast) return;
+      ribbonLast = key; ribbonAt = now;
+      const t0 = performance.now();
+      ribbon.draw(bar, timing.secOf(q), playing);
+      ribbonCost = 0.8 * ribbonCost + 0.2 * (performance.now() - t0);
+      rCanvas.dataset.bar = bar.toFixed(3);
+    }
+    const onRibbonResize = () => { sizeRibbon(); if (ribbon) drawRibbon(visualQ().q, false, true); };
+    if (rCanvas) {
+      Promise.all([loadScript('ribbon.js'), loadJSON(p.ribbon), ready]).then(([, rs]) => {
+        if (destroyed || !timing) return;
+        sizeRibbon();
+        ribbon = window.Ribbon(rCanvas, rs, { touchAction: 'pan-y' });
+        drawRibbon(visualQ().q, false, true);
+        window.addEventListener('resize', onRibbonResize);
+        if ('IntersectionObserver' in window) {
+          ribbonObs = new IntersectionObserver(es => { ribbonSeen = es.some(e => e.isIntersecting); if (ribbonSeen) drawRibbon(visualQ().q, false, true); });
+          ribbonObs.observe(rCanvas);
+        }
+      }).catch(() => { const host = rCanvas.closest('.ribbon-host'); if (host) host.hidden = true; });
+      $('[data-ribbon-reset]', root).addEventListener('click', () => { if (ribbon) ribbon.reset(); });
+    }
 
     // Keep the view in step with the player.
+    function visualQ() {   // what the pictures show: the player, or the video while it leads
+      const act = isActive();
+      if (follow && !(act && Player.playing) && timing) return { q: videoQ(follow), playing: !follow.paused };
+      return { q: act ? Player.q() : viewQ, playing: act && Player.playing };
+    }
     function sync() {
       const act = isActive();
+      if (act && Player.playing) follow = null;
       renderSources();
       const playing = act && Player.playing;
       playBtn.innerHTML = playing ? ICON.pause : ICON.play;
@@ -1076,24 +1777,32 @@
       else if (act && Player.resumedAt && !Player.playing) st.innerHTML = `Resuming at ${fmt(Player.resumedAt)}. <button type="button" class="linkish" data-restart>Start from the beginning</button>`;
       else st.textContent = '';
       const rb = $('[data-restart]', st); if (rb) rb.addEventListener('click', () => { Player.resumedAt = 0; Player.seekScoreSec(0); sync(); });
-      syncSynth();
+      syncSynth(); syncLoop();
       frame();
     }
     function frame() {
       if (!timing) return;
       const act = isActive();
-      const q = act ? Player.q() : viewQ;
-      if (sv) sv.update(q, act && Player.playing);
+      const V = visualQ(), qp = act ? Player.q() : viewQ;
+      if (sv) sv.update(V.q, V.playing, act ? Player.loop : null);
+      drawRibbon(V.q, V.playing, false);
+      stampCues(); markCue(qp);
       let cur, dur;
       if (act) ({ cur, dur } = Player.timeline());
       else { cur = timing.secOf(viewQ); dur = timing.total; }
       if (!seeking && document.activeElement !== seek) seek.value = String(dur ? Math.round(cur / dur * 1000) : 0);
-      seek.setAttribute('aria-valuetext', `${fmt(cur)} of ${fmt(dur)}, bar ${timing.barOf(q)}`);
-      clock.textContent = `bar ${timing.barOf(q)} · ${fmt(cur)} / ${fmt(dur)}`;
+      seek.setAttribute('aria-valuetext', `${fmt(cur)} of ${fmt(dur)}, bar ${timing.barOf(qp)}`);
+      clock.textContent = `bar ${timing.barOf(qp)} · ${fmt(cur)} / ${fmt(dur)}`;
     }
     listeners.add(sync);
     View.frame = frame;
-    View.destroy = () => { destroyed = true; listeners.delete(sync); if (sv) sv.destroy(); };
+    View.destroy = () => {
+      destroyed = true; listeners.delete(sync); if (sv) sv.destroy();
+      window.removeEventListener('resize', onRibbonResize);
+      if (ribbonObs) ribbonObs.disconnect();
+      if (ribbon) ribbon.destroy();
+      if (exportUrl) URL.revokeObjectURL(exportUrl);
+    };
     renderSources(); sync();
     return ready;
   }
@@ -1161,6 +1870,9 @@
     else if ((k === 'ArrowLeft' || k === 'ArrowRight') && tag !== 'INPUT' && !t.closest('[role=radiogroup]') && Player.piece) { e.preventDefault(); Player.seekBy(k === 'ArrowLeft' ? -5 : 5); }
     else if ((k === 'j' || k === 'l') && Player.piece) { e.preventDefault(); Player.seekBy(k === 'j' ? -10 : 10); }
     else if ((k === 'n' || k === 'p') && Player.piece) { e.preventDefault(); Player.skip(k === 'n' ? 1 : -1); }
+    else if ((k === 'v' || k === 'V') && View.cycleMode) { e.preventDefault(); View.cycleMode(); }
+    else if ((k === 'r' || k === 'R') && View.loopBars) { e.preventDefault(); View.loopBars(); }
+    else if ((k === '[' || k === ']') && View.loopEdge) { e.preventDefault(); View.loopEdge(k === '[' ? 'a' : 'b'); }
   });
 
   async function boot() {
