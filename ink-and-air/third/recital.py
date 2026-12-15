@@ -109,12 +109,15 @@ def perform(k,w):
     cat=dict(code=k,label=label,key=KEYS[num],title=w['title'],note=w['note'],entries=entries,
              names=names,meter=bar,clock=[round(x,6) for x in clock],end=end,seconds=a['seconds'],
              sourceMeter=[n,d],style=style)
-    from spelling import refine
-    refine(k,s)
+    if 'spell' in w:
+        w['spell'](k,s)
+    else:
+        from spelling import refine
+        refine(k,s)
     return s,a,cat
 
-def save(k,force=False):
-    s,a,c=perform(k,new(k))
+def save(k,force=False,*,piece=None,edition='The Last Watch'):
+    s,a,c=perform(k,new(k) if piece is None else piece)
     file=OUT/'performances'/(k+'.json')
     flac=OUT/'audio'/(k+'-P.flac')
     update=not file.exists() or data('performances',k)!=json.loads(json.dumps(a)) or not flac.exists()
@@ -123,14 +126,14 @@ def save(k,force=False):
     xml=path/(k+'.musicxml')
     notation.engrave(s,xml,a)
     doc=ET.parse(xml);notation.mark_score(doc,a,False)
-    doc.find('work/work-title').text='The Last Watch · The Well-Tempered clAIvier'
+    doc.find('work/work-title').text=edition+' · The Well-Tempered clAIvier'
     doc.find('movement-title').text=a['title']
     doc.write(xml,encoding='utf-8',xml_declaration=True)
     sig=notation.verify_xml(xml,a)
     mid=path/(k+'.mid');notation.write_midi(mid,a,sig);notation.verify_midi(mid,a)
     import mido
     smf=mido.MidiFile(mid,charset="utf8")
-    smf.tracks[0].name=a["title"]+" · The Last Watch"
+    smf.tracks[0].name=a["title"]+" · "+edition
     smf.save(mid)
     notation.verify_midi(mid,a)
     if update or force:sound.make(k,'P',performance=a,folder=flac.parent)
@@ -138,7 +141,7 @@ def save(k,force=False):
     mp3=WEB/(k+'.mp3')
     if update or not mp3.exists() or mp3.stat().st_mtime<flac.stat().st_mtime:
         sp.run(['ffmpeg','-v','error','-nostdin','-y','-i',flac,'-map_metadata','-1','-metadata','title='+a['title'],
-         '-metadata','artist=OpenAI Codex for Sam','-metadata','album=The Last Watch','-c:a','libmp3lame','-b:a','192k',mp3],check=True)
+         '-metadata','artist=OpenAI Codex for Sam','-metadata','album='+edition,'-c:a','libmp3lame','-b:a','192k',mp3],check=True)
     plates=OUT/'engraving';plates.mkdir(exist_ok=True)
     # Use the open-score engraver without movement-specific legacy markings.
     for folder in ('scores','performances'):

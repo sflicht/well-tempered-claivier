@@ -43,10 +43,10 @@ class Track:
         return f'{self.number:02} {self.title}'
 
 
-def programme():
+def programme(codes=CODES):
     start = 0
     tracks = []
-    for number, code in enumerate(CODES, 1):
+    for number, code in enumerate(codes, 1):
         cat = data('catalogue', code)
         source = OUT/'audio'/f'{code}-P.flac'
         assert (OUT/'engraving'/f'W{code}.ok').exists(), code
@@ -64,11 +64,11 @@ def programme():
     return tracks
 
 
-def metadata(title, number=None):
-    fields = dict(title=title, artist=ARTIST, album=ALBUM, album_artist=ARTIST,
+def metadata(title, number=None, album=ALBUM, total=len(CODES)):
+    fields = dict(title=title, artist=ARTIST, album=album, album_artist=ARTIST,
                   composer=ARTIST, genre='Classical', comment=CREDIT)
     if number is not None:
-        fields['track'] = f'{number}/{len(CODES)}'
+        fields['track'] = f'{number}/{total}'
     return [a for k, v in fields.items() for a in ('-metadata', f'{k}={v}')]
 
 
@@ -78,7 +78,7 @@ def inspect(path):
     return json.loads(raw)
 
 
-def encode(tracks, folder):
+def encode(tracks, folder, name=MP3, album=ALBUM):
     # Concatenate decoded sample streams before encoding so there is only
     # one encoder delay and one end padding allowance in the entire file.
     meta = folder/'chapters.ffmeta'
@@ -89,10 +89,10 @@ def encode(tracks, folder):
     inputs = [a for t in tracks for a in ('-i', t.source)]
     count = len(tracks)
     graph = ''.join(f'[{i}:a:0]' for i in range(count)) + f'concat=n={count}:v=0:a=1[recital]'
-    path = folder/MP3
+    path = folder/name
     sp.run([*FF, *inputs, '-f', 'ffmetadata', '-i', meta,
             '-filter_complex', graph, '-map', '[recital]', '-map_metadata', str(count),
-            '-map_chapters', str(count), *metadata(ALBUM),
+            '-map_chapters', str(count), *metadata(album, album=album),
             '-c:a', 'libmp3lame', '-b:a', '256k', path], check=True)
     desc = inspect(path)
     assert desc['streams'][0]['bit_rate'] == '256000'
@@ -118,9 +118,9 @@ def encode(tracks, folder):
           f'decoded peak {20*np.log10(peak):.2f} dBFS', flush=True)
 
 
-def readme(tracks):
-    lines = ['THE LAST WATCH', 'The Well-Tempered clAIvier · XVII–XXIV', '',
-             'Sixteen original keyboard pieces composed with OpenAI Codex for Sam',
+def readme(tracks, album=ALBUM, subtitle='The Well-Tempered clAIvier · XVII–XXIV'):
+    lines = [album.upper(), subtitle, '',
+             f'{len(tracks)} original keyboard pieces composed with OpenAI Codex for Sam',
              'in homage to J. S. Bach. Each pair shares a key and a musical idea.',
              'The times below mark the starts in the continuous recording.', '']
     for t in tracks:
@@ -154,22 +154,23 @@ licence has been specified here for the original works or performances.
     return '\n'.join(lines)
 
 
-def bundle(tracks, folder):
-    path = folder/PARTS
+def bundle(tracks, folder, name=PARTS, album=ALBUM, subtitle='The Well-Tempered clAIvier · XVII–XXIV'):
+    path = folder/name
     with ZipFile(path, 'w', compression=ZIP_DEFLATED, compresslevel=9) as z:
-        z.writestr('README.txt', readme(tracks))
+        z.writestr('README.txt', readme(tracks, album, subtitle))
         z.write(BANK/'CREDITS.txt', 'bank/CREDITS.txt')
         for t in tracks:
             tagged = folder/f'{t.code}.flac'
             sp.run([*FF, '-i', t.source, '-map', '0:a:0', '-map_metadata', '-1',
-                    '-c:a', 'copy', *metadata(t.title, t.number), tagged], check=True)
+                    '-c:a', 'copy', *metadata(t.title, t.number, album, len(tracks)), tagged], check=True)
             tags = inspect(tagged)['format']['tags']
-            assert (tags['title'], tags['album'], tags['comment']) == (t.title, ALBUM, CREDIT)
+            assert (tags['title'], tags['album'], tags['comment']) == (t.title, album, CREDIT)
             # Verify all decoded samples against the source STREAMINFO digest.
             digest = sp.check_output([*FF, '-i', tagged, '-c:a', 'pcm_s16le',
                                       '-f', 'hash', '-hash', 'md5', '-'], text=True)
             assert digest.strip() == 'MD5=' + t.md5, t.code
             z.write(tagged, f'FLAC/{t.stem}.flac', compress_type=ZIP_STORED)
+            tagged.unlink()
             z.write(OUT/'parts'/f'{t.code}.mid', f'MIDI/{t.stem}.mid')
             z.write(OUT/'parts'/f'{t.code}.musicxml', f'MusicXML/{t.stem}.musicxml')
             z.write(OUT/'engraving'/f'W{t.code}.ly', f'LilyPond/{t.stem}.ly')

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Long Day · The Well-Tempered clAIvier</title>
+<meta name="theme-color" content="#faf6ed">
+<link rel="icon" href="morning.svg" type="image/svg+xml">
+<link rel="preload" href="Roman.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="Italic.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="watch.css"><link rel="stylesheet" href="day.css">
+<script defer src="music.js"></script><script defer src="returns.js"></script><script defer src="watch.js"></script>
+</head>
+<body>
+<main>
+<aside>
+  <header><img id="bird" src="morning.svg" alt="" width="165" height="100"><div>
+    <div class="imprint">The Well-Tempered clAIvier</div><h1>The Long Day</h1>
+  </div></header>
+  <div id="books" role="group" aria-label="Choose a book">
+    <button type="button">I – VIII</button><button type="button">IX – XVI</button><button type="button">XVII – XXIV</button>
+  </div>
+  <div id="volume"></div>
+  <nav id="list" aria-label="Programme"></nav>
+  <select id="menu" aria-label="Choose a movement"></select>
+  <div class="colophon"><span>48 movements</span><span>Solo piano</span><span id="length"></span></div>
+</aside>
+<article>
+  <div class="tools"><a id="book" href="The-Long-Day.pdf" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21"/></svg>Open score</a><button type="button" id="paths">Returns</button><button type="button" id="size">Full line</button><button type="button" id="notes">Notebook</button></div>
+  <div id="heading" aria-live="polite"><div class="imprint" id="caption"></div><h2 id="title"></h2></div>
+  <div id="desk"><div id="paper"><img id="line" alt="" draggable="false"><div id="tint"></div></div></div>
+  <div class="playback">
+    <div id="place"><button id="backbar" aria-label="Previous bar">‹</button><button id="measure" title="Play this bar again">Bar 1</button><button id="forthbar" aria-label="Next bar">›</button></div>
+    <div class="scrub"><time id="elapsed">0:00</time><input type="range" aria-label="Playback position" min="0" step=".05" id="seek" value="0"><time id="duration"></time></div>
+    <div id="buttons">
+      <button id="repeat" title="Repeat a passage">Loop</button>
+      <div class="player">
+        <button id="prev" aria-label="Previous movement"><svg viewBox="0 0 24 24"><path d="M6 4V20M19 5L8 12L19 19Z"/></svg></button>
+        <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path id="glyph" d="M6 3L21 12L6 21Z"/></svg></button>
+        <button id="next" aria-label="Next movement"><svg viewBox="0 0 24 24"><path d="M18 4V20M5 5L16 12L5 19Z"/></svg></button>
+      </div>
+      <button id="mark" title="Pause and write in the margin"><svg viewBox="0 0 24 24"><path d="M4 15L16 3Q18 1 21 5L8 18L3 20Z M14 5L18 9 M4 15L8 18"/></svg>Mark bar</button>
+    </div>
+    <div id="loopbox" hidden>
+      <label>From bar <input type="number" id="from" min="1"></label>
+      <label>through <input type="number" id="to" min="1"></label>
+      <button id="cycle">Repeat</button><button id="unloop">Cancel</button>
+    </div>
+    <div id="errand" hidden><button id="follow"></button><button id="leave" aria-label="Leave this sequence">×</button></div>
+    <div id="error" role="status"></div>
+    <div class="ear"><p id="cue"></p><button id="hear"></button></div>
+  </div>
+  <div class="end"><span>Tap a measure to listen from there.</span><button id="about">About the edition</button></div>
+  <audio id="piano" preload="metadata"></audio>
+</article>
+</main>
+<dialog id="pad" aria-labelledby="topic">
+  <button class="close" aria-label="Close">×</button><h3 id="topic"></h3>
+  <form id="entry"><label id="location" for="remark"></label>
+    <textarea id="remark" rows="4" placeholder="What caught your ear?"></textarea>
+    <div class="actions"><button id="save">Save note</button><button type="button" id="discard">Cancel</button></div>
+  </form>
+  <section id="journal">
+    <p id="privacy">These notes stay in this browser. Select a bar to hear the approach again.</p>
+    <div id="leaves"></div>
+    <div class="actions"><button id="copy">Copy notes</button><a id="download" download="Long-Day-Notes.txt">Save text file</a></div>
+  </section>
+</dialog>
+<dialog id="routes" aria-labelledby="waytitle">
+  <button class="close" aria-label="Close">×</button>
+  <h3 id="waytitle">Returns</h3>
+  <p>Choose a bar to hear a tune in another light. The piano will keep playing until you choose the next passage.</p>
+  <div id="themes"></div>
+</dialog>
+<dialog id="preface" aria-labelledby="abouttitle">
+  <button class="close" aria-label="Close">×</button>
+  <h3 id="abouttitle">The Long Day</h3>
+  <p>Twenty-four preludes and fugues for one keyboard. Composed for Sam by OpenAI Codex.</p>
+  <p>When I sat down to write the beginning, the end was already there. Six slow steps in B minor. I wondered how early in the day you could hear those steps and how far they might travel before you knew where they were going.</p>
+  <p>The first bar has its own answer. It goes out by a leap and walks home.</p>
+  <p>In <em>Returns</em> you can follow either tune from one piece to another. The last eight pairs are the original performances of <em>The Last Watch</em>.</p>
+  <p>The grand plays straight through from your chosen movement. Red notes mark entries and returns. Select a measure to hear it, or use Loop to repeat a passage. Mark bar pauses the music and opens your notebook. Press the space bar to play or pause.</p>
+  <p><a href="The-Long-Day.pdf" target="_blank" rel="noopener">Read the complete open score</a></p>
+  <p class="small">Piano after Alexander Holm’s <a href="CREDITS.txt" target="_blank">Salamander Grand Piano V3</a>, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>. Samples retuned, voiced and mixed for this performance. Typeset in <a href="OFL.txt" target="_blank">Cormorant</a>. Music engraved with LilyPond.</p>
+</dialog>
+<noscript>The player requires JavaScript. <a href="The-Long-Day.pdf">Read the score</a>.</noscript>
+</body></html>

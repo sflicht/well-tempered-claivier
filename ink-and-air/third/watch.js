@@ -1,12 +1,13 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const tracks=window.Tracks,a=$('piano'),key='clAIvier.lastwatch.notes.v1';
+const tracks=window.Tracks,a=$('piano'),key=window.Recital?.key||'clAIvier.lastwatch.notes.v1';
 const str=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const count=m=>Math.round(m.end/m.meter);
 const ms=m=>Array.from({length:count(m)+1},(_,j)=>m.clock[Math.round(j*m.meter*2)]);
 const path=(m,j)=>'score/'+m.code+'-'+j+'.webp';
 const label=m=>m.label+' · '+m.key;
-const points=[16,29,18,32,32,37,23,7,5,25,17,27,19,53,19,30];
+const album=window.Recital?.title||'The Last Watch';
+const points=window.Recital?tracks.map(x=>x.listen):[16,29,18,32,32,37,23,7,5,25,17,27,19,53,19,30];
 let i=0,m=tracks[i],times=ms(m),bar=1,row=-1,loop=null,raf=null,saved=[],draft=null,link='',persistent=true;
 function make(tag,txt,parent,go){
   const node=document.createElement(tag);
@@ -26,7 +27,7 @@ tracks.forEach((x,j)=>{
   }
   const button=make('button',x.label.split(' ')[0],$('list').lastChild,()=>select(j,true));
   button.setAttribute('aria-label',label(x));choices.push(button);
-  make('option',label(x),$('menu')).value=j;
+  make('option',label(x),window.Recital?.menu(j)||$('menu')).value=j;
 });
 $('menu').onchange=()=>select(Number($('menu').value),true);
 function current(t){
@@ -115,6 +116,7 @@ function select(j,play=false,at=1){
   if(j<0||j>=tracks.length)return;
   reset();a.pause();row=-1;
   i=j;m=tracks[i];times=ms(m);
+  window.Recital?.select(i);
   $('menu').value=i;
   choices.forEach((el,n)=>el.setAttribute('aria-current',String(n===i)));
   $('title').textContent=m.title;
@@ -123,15 +125,15 @@ function select(j,play=false,at=1){
   $('hear').textContent='Hear from bar '+Math.max(1,points[i]-2);
   $('duration').textContent=str(m.seconds);
   $('seek').max=m.seconds;
-  $('book').href='The-Last-Watch.pdf#page='+m.page;
+  $('book').href=album.replaceAll(' ','-')+'.pdf#page='+m.page;
   $('prev').disabled=i===0;$('next').disabled=i===tracks.length-1;
   $('error').textContent='';
-  document.title=m.label+' · '+m.title+' · The Last Watch';
+  document.title=m.label+' · '+m.title+' · '+album;
   a.src=m.code+'.mp3';
   if('mediaSession' in navigator&&window.MediaMetadata)
-    navigator.mediaSession.metadata=new MediaMetadata({title:m.title,artist:label(m),album:'The Last Watch'});
-  try{history.replaceState(null,'','#'+m.code)}catch{}
-  jump(at,play);
+    navigator.mediaSession.metadata=new MediaMetadata({title:m.title,artist:label(m),album});
+  try{history.replaceState(null,'','#'+m.code+(at>1?'.'+at:''))}catch{}
+  jump(at,play);button();
 }
 $('seek').oninput=()=>seek(Number($('seek').value));
 $('hear').onclick=()=>{reset();jump(points[i]-2,true)};
@@ -212,7 +214,7 @@ $('discard').onclick=()=>{
 };
 function notebook(){
   const leaves=$('leaves');leaves.replaceChildren();
-  let data='The Last Watch · The Well-Tempered clAIvier\n';
+  let data=album+' · The Well-Tempered clAIvier\n';
   if(!saved.length)make('p','Use Mark bar when a phrase catches your ear.',leaves);
   for(const n of saved.slice().sort((x,y)=>x.i-y.i||x.bar-y.bar)){
     const div=make('div','',leaves);
