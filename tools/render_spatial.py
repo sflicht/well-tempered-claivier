@@ -236,11 +236,13 @@ def mix(stems, pos, rt60, wet):
     return sig
 
 
-def write_mp3(sig, output):
+def write_mp3(sig, output, tags=None):
+    """16-bit WAV -> MP3 at 192 kbit/s; tags: {name: value} metadata (e.g. the sample credit)."""
     wav = output.with_suffix('.wav')
     output.parent.mkdir(parents=True, exist_ok=True)
     wavfile.write(str(wav), RATE, np.int16(sig * 32767))
-    subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', str(wav), '-codec:a', 'libmp3lame',
+    meta = [x for k, v in (tags or {}).items() for x in ('-metadata', f'{k}={v}')]
+    subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', str(wav), *meta, '-codec:a', 'libmp3lame',
                     '-b:a', '192k', str(output)], check=True)
     wav.unlink()
 
@@ -258,7 +260,8 @@ def render_grand(score, output, layout='arc', temperament='bach-lehman', rt60=1.
     pos = layout_positions(n, layout, data['voices'])
     front = (0.0, round(float(np.mean([d for _, d in pos])), 2))      # the pedal, between the players
     sig = mix(grand_stems(perf, n, bank), pos + [front], rt60, wet)
-    write_mp3(sig, output)
+    write_mp3(sig, output, {'artist': 'The Well-Tempered clAIvier', 'album': 'The Well-Tempered clAIvier',
+                            'title': perf.get('title', '') + ' (binaural)', 'comment': studio.CREDIT})
     clock = studio.write_clock(output, perf)
     return {'output': str(output), 'clock': str(clock), 'voices': n, 'layout': layout, 'rt60': rt60, 'wet': wet,
             'instrument': 'grand', 'positions_deg_m': [(round(az), d) for az, d in pos],
