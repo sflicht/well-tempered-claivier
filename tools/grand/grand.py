@@ -1,5 +1,14 @@
-"""Render a performance on Alexander Holm's recorded Yamaha C5.
-python3 grand.py path/to/bank in.json out.wav
+"""Render a performance on Alexander Holm's recorded Yamaha C5 (Salamander Grand Piano V3,
+CC BY 3.0; see CREDITS.txt).  By Astra (OpenAI Codex) for Cantabile on branch ink-and-air.
+
+    python3 grand.py path/to/bank in.json out.wav
+
+The performance format is made by perform.py; tools/render_grand.py and
+tools/render_spatial.py --grand are the front ends.  Changes from Cantabile: the bank
+defaults to tools/grand/bank (or $GRAND_BANK), and render() can leave out the grand's own
+room, take the damper pedal from outside and leave out the pedal's own sounds, so that
+render_spatial.py can play each voice dry on its own instrument under the whole piece's pedal;
+and each sampled zone is retuned onto the piano's smooth stretch (ZONE_CENTS, tuning.py).
 """
 from pathlib import Path
 import ctypes as ct,math,os,json,sys,subprocess as sp,bisect
@@ -7,6 +16,13 @@ from functools import lru_cache
 import numpy as np
 R=44100
 HERE=Path(__file__).resolve().parent
+BANK=Path(os.environ.get('GRAND_BANK',HERE/'bank'))
+# Cents added to each sampled key's zone (the key and its two neighbours) so that the piano's own
+# tuning follows a smooth stretch: measured by tuning.py on grand.py's own output.  Most zones lie
+# within 4 c of the stretch, C3 10 c flat of it; uncorrected, those errors would be as large as
+# the differences between the temperaments the cycle compares.  Not in Cantabile.
+ZONE_CENTS={30:-1.2,33:-1.9,36:2.3,39:3.3,42:-1.4,45:-0.1,48:10.4,51:-2.5,54:3.3,57:-3.7,60:-1.1,63:-3.0,
+            66:2.5,69:-0.3,72:-0.7,75:-0.7,78:0.0,81:-1.3,84:0.2,87:3.7,90:-0.2,93:5.0,96:-4.0,99:2.8,102:-2.4}
 def engine():
     so=HERE/'strings.so'
     src=HERE/'strings.cpp'
@@ -57,8 +73,8 @@ def dampers(s,plain):
     if leg:leg[-1][1]=s['scoreTime']+.24;leg[-1][2]=.974
     return leg
 class Grand:
-    def __init__(self,bank):
-        self.dsp=engine();self.bank=Path(bank)
+    def __init__(self,bank=None):
+        self.dsp=engine();self.bank=Path(bank or BANK)
         self.meta=json.loads((self.bank/'measurements.json').read_text())
     @lru_cache(None)
     def sample(self,key):
@@ -106,7 +122,11 @@ class Grand:
             phase=2*math.pi*(hz*speed*tm+.035*np.sin(2*math.pi*tm*.38))
             out[:,0]+=mode*(.73*np.sin(phase)+.27*np.sin(phase-1.8*tm+.2))
             out[:,1]+=mode*(.68*np.sin(phase+.3)+.32*np.sin(phase+2.2*tm-.18))
-    def render(self,s,plain=False):
+    def render(self,s,plain=False,room=True,pedal=None,mechanics=True):
+        """Stereo float32 at R, unnormalised, frame 0 = performance time 0.
+        room=False: no dsp.space (the caller adds its own room).  pedal: the damper
+        timeline [(down_s, up_s, depth)] to use instead of dampers(s, plain).
+        mechanics=False: no pedal thumps."""
         y=np.zeros((frames(s['seconds']),2),np.float32);dsp=self.dsp
         def play(key,t,hold,lift,depth,strength,speed,tau,width,cut,pan=0,tame=False):
             a,trim,lag,correction=self.sample(key)
@@ -114,7 +134,8 @@ class Grand:
             dsp.key(y.ctypes.data,len(y),a.ctypes.data,len(a),frames(t-.005),trim,lag,speed,
                 strength*math.sqrt(1-pan),strength*math.sqrt(1+pan),width,
                 frames(hold),frames(lift),depth,tau,cut)
-        pedal=dampers(s,plain);downs=[e[0] for e in pedal]
+        if pedal is None:pedal=dampers(s,plain)
+        downs=[e[0] for e in pedal]
         prev={};notes=[]
         for row in sorted(s['notes']):
             n=list(row);p=n[2];t=n[0]
@@ -135,7 +156,7 @@ class Grand:
                 _,lift,depth=pedal[a]
             root=3*round(p/3)
             root=clamp(root,21,105)
-            speed=2**((p-root+ct/100)/12)
+            speed=2**((p-root+(ct+ZONE_CENTS.get(root,0))/100)/12)
             span=max(.027,z-t)
             tail=np.interp(p,[21,36,60,72,82,90],[.123,.094,.055,.05,.10,1.6])
             if p>=89:tail=1.85
@@ -166,12 +187,12 @@ class Grand:
                     play('harm'+str(root),t,min(1.3,span+.24),lift-t,depth,
                        (.17+depth*.94)*weight,speed,.17,.95,4200)
         for j,(a,b,x) in enumerate(pedal):
-            if b-a<.7 or x<.91:continue
+            if not mechanics or b-a<.7 or x<.91:continue
             for action,key in ((a,'pedalD'),(b,'pedalU')):
                 play(key+str(1+j%2),action,.31,.31,0,.009,1,.096,.87,1800)
         decay=1.13 if plain else clamp(1.55+.26*s['room'][1],1.6,2.75)
         wet=.087 if plain else clamp(.096+.30*s['room'][0],.127,.23)
-        dsp.space(y.ctypes.data,len(y),decay,wet)
+        if room:dsp.space(y.ctypes.data,len(y),decay,wet)
         return y
 def wav(path,y):
     assert np.isfinite(y).all()

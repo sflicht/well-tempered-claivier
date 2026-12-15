@@ -15,3 +15,16 @@ has 30 key releases, 23 sympathetic resonances and four pedal sounds.
 
 Credit the sample author and license when redistributing audio or samples.
 The recordings and sample author are independent of this arrangement.
+
+--------------------------------------------------------------------------
+In this repository (tools/grand/, tools/render_grand.py,
+tools/render_spatial.py --grand):
+
+The renderer (grand.py, strings.cpp), the sample installer and decoder
+(fetch_grand.py, cache.py) and the performance tables and rules ported in
+perform.py were written by Astra (OpenAI Codex) for "Cantabile", the grand
+piano edition on branch ink-and-air of this repository
+(ink-and-air/cantabile/code and ink-and-air/code/performance.py).
+Changes made here are listed in each file's docstring. The samples are
+fetched at render time and are not stored in the repository; every MP3
+made with them carries the credit above in its comment tag.
