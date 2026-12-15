@@ -1,0 +1,3 @@
+# The decoded sample bank (~750 MB: tools/grand/fetch_grand.py + cache.py) and the compiled DSP
+bank/
+strings*.so

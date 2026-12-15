@@ -1,0 +1,17 @@
+Salamander Grand Piano V3 by Alexander Holm
+Licensed under Creative Commons Attribution 3.0 Unported (CC BY 3.0).
+https://creativecommons.org/licenses/by/3.0/
+Original sample library at https://archive.org/details/SalamanderGrandPianoV3
+Recording information at https://github.com/sfzinstruments/SalamanderGrandPiano
+MP3 set from Tone Piano at https://github.com/tambien/Piano/tree/0cd2c034f820c53e83ab22f5c13bd490b9e4de85/audio
+
+Alexander Holm recorded a Yamaha C5 with two AKG C414 microphones in an
+A/B arrangement about 12 cm above the strings, at 48 kHz/24 bit. This
+selection uses 44.1 kHz stereo MP3s from Tone Piano. The local sample files
+are renamed copies without audio changes. The grand folder contains
+30 sampled pitches from A0 to C8 in minor thirds and five velocity layers
+per pitch (2, 5, 8, 11, 14 of the original sixteen). The release folder
+has 30 key releases, 23 sympathetic resonances and four pedal sounds.
+
+Credit the sample author and license when redistributing audio or samples.
+The recordings and sample author are independent of this arrangement.
