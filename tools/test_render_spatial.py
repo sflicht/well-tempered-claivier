@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""Geometry checks for render_spatial.place(). Run: python3 tools/test_render_spatial.py"""
+"""Geometry checks for render_spatial.place(), and the --grand path (one dry stem per voice on the
+recorded grand, placed as before, with its clock sidecar; skipped without the sample bank).
+Run: python3 tools/test_render_spatial.py"""
 from __future__ import annotations
 
+import json
 import math
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -104,6 +109,41 @@ def test_sides_unchanged():
     for az in (90, -90):
         a, b = rs.place(x, az, 6), old_place_side(x, az, 6)
         assert np.allclose(a[0], b[0]) and np.allclose(a[1], b[1]), az
+
+
+def test_grand_binaural():
+    """render_spatial --grand: a mono stem per voice plus the pedal, each as long as the performance
+    and starting where the performance puts the voice's first stroke; a voice placed on the left
+    is louder in the left ear; the MP3 lasts the performance plus the room, and its clock sidecar
+    is the performance's clock in the app's format."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent / 'grand'))
+    import grand
+    import perform
+    import studio
+    bank = Path(grand.BANK)
+    if not (bank / 'measurements.json').exists() or len(list((bank / 'cache').glob('*.f32'))) < 207:
+        print('      (skipped: no sample bank; python3 tools/grand/fetch_grand.py tools/grand/bank)')
+        return
+    score = Path(__file__).resolve().parents[1] / 'cycle/appendix/canones/table-canon.json'
+    perf = perform.performance(score, 'bach-lehman')
+    stems = rs.grand_stems(perf, 2)
+    assert len(stems) == 3 and {len(x) for x in stems} == {round(perf['seconds'] * RATE)}
+    for v in (0, 1):
+        first = min(n[0] for n in perf['notes'] if n[9] == v)
+        heard = np.argmax(np.abs(stems[v]) > 1e-3 * np.abs(stems[v]).max()) / RATE
+        assert abs(heard - first) < .015, (v, heard, first)
+    silent = np.zeros_like(stems[0])
+    sig = rs.mix([stems[0], silent, silent], [(-80, 5.5), (80, 5.5), (0, 5.5)], 1.6, .12)
+    rms = lambda y: float(np.sqrt(np.mean(y ** 2)))  # noqa: E731
+    assert rms(sig[:, 0]) > 1.25 * rms(sig[:, 1])          # direct sound, reflections and room together
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / 'canon-spatial.mp3'
+        rs.render_grand(score, out, layout='arc')
+        clock = json.loads(studio.clock_path(out).read_text())
+        assert clock == {'step_quarters': 0.5, 'seconds': [round(x, 4) for x in perf['clock']]}
+        dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0',
+                                    str(out)], capture_output=True, text=True, check=True).stdout)
+        assert abs(dur - (perf['seconds'] + 1.6)) < .1, (dur, perf['seconds'])
 
 
 def main():
