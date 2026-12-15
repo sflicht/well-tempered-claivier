@@ -69,7 +69,8 @@ CODES.update({
 
 
 def code_of(path) -> str:
-    rel = Path(path).resolve().relative_to(ROOT).as_posix()
+    p = Path(path).resolve()
+    rel = p.relative_to(ROOT).as_posix() if p.is_relative_to(ROOT) else str(p)
     if rel not in CODES:
         raise KeyError(f'{rel}: no performance tables for this score (see CODES in {__file__})')
     return CODES[rel]
