@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#faf6ed">
+  <title>The Third Hearing · The Well-Tempered clAIvier</title>
+  <link rel="icon" href="instrument.svg" type="image/svg+xml">
+  <link rel="preload" as="font" type="font/woff" href="../Roman.woff" crossorigin>
+  <link rel="preload" as="font" type="font/woff" href="../Italic.woff" crossorigin>
+  <link rel="stylesheet" href="page.css">
+  <script defer src="timing.js"></script>
+  <script defer src="player.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <div class="mast">
+      <a href="../"><span aria-hidden="true">←</span> The Long Day</a>
+      <img width="360" height="180" src="instrument.svg" alt="">
+      <a href="The-Third-Hearing.pdf" target="_blank" rel="noopener">Open score <span aria-hidden="true">↗</span></a>
+    </div>
+    <a class="imprint" href="../">The Well-Tempered clAIvier</a>
+    <h1>The Third Hearing</h1>
+    <p class="dedication">Prelude and fugue in C major for one piano</p>
+    <a class="reading" href="compare.html">One eighth apart · A note on the two C major pairs</a>
+  </header>
+
+  <section aria-label="Listen" id="recital">
+    <audio id="music" preload="metadata" controls src="album.mp3"></audio>
+    <div id="desk" hidden>
+      <nav aria-label="Play from a movement" id="choices">
+        <button data-key="p"><span>I</span>Prelude</button>
+        <button data-key="f"><span>II</span>Fugue</button>
+        <button data-key="t"><span>III</span>Together</button>
+      </nav>
+      <div class="slider">
+        <input type="range" id="seek" min="0" max="1" step=".01" value="0" aria-label="Position in the recording">
+        <i id="division1"></i><i id="division2"></i>
+      </div>
+      <div class="controls">
+        <time id="now">0:00</time>
+        <button id="previous" aria-label="Previous bar" title="Previous bar">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4v16m14-15L8 12l11 7Z"/></svg>
+        </button>
+        <button id="play" aria-label="Play">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path class="triangle" d="M6 3 21 12 6 21Z"/>
+            <path class="pause" d="M5 4h5v16H5ZM14 4h5v16h-5Z"/>
+          </svg>
+        </button>
+        <button id="next" aria-label="Next bar" title="Next bar">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 4v16M5 5l11 7-11 7Z"/></svg>
+        </button>
+        <time id="total"></time>
+      </div>
+      <div id="problem" role="status" hidden></div>
+      <button id="retry" hidden>Resume here</button>
+
+      <figure>
+        <div id="measure">
+          <div class="meter" aria-label="Prelude in three-two time"><span>3</span><span>2</span></div>
+          <div class="meter" aria-label="Fugue in four-four time"><span>4</span><span>4</span></div>
+          <div id="arches">
+            <div class="row" id="long" role="group" aria-label="Prelude bars">
+              <button></button><button></button>
+            </div>
+            <div class="row" id="short" role="group" aria-label="Fugue bars">
+              <button></button><button></button><button></button>
+            </div>
+            <div class="thread">
+              <svg viewBox="0 0 480 20" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M0 10H480 M0 3V17 M40 8V12 M80 8V12 M120 8V12 M160 10V18 M200 8V12 M240 2V10 M280 8V12 M320 10V18 M360 8V12 M400 8V12 M440 8V12 M480 3V17"/>
+              </svg>
+              <i id="nib"></i>
+            </div>
+          </div>
+          <div id="count" aria-hidden="true"><span>24</span><span>36</span></div>
+        </div>
+        <figcaption id="inscription" aria-live="polite"></figcaption>
+      </figure>
+
+      <footer>
+        <button id="mark">Mark bar</button>
+        <button id="book">Notebook</button>
+        <button id="edition">About the music</button>
+      </footer>
+    </div>
+  </section>
+  <noscript><p><a href="The-Third-Hearing.pdf">Open score</a> · <a href="album.mp3">Recording</a> · <a href="../CREDITS.txt">Piano credits</a></p></noscript>
+</main>
+
+<dialog id="about" aria-labelledby="aboutTitle">
+  <button class="close" aria-label="Close">×</button>
+  <h2 id="aboutTitle">The Third Hearing</h2>
+  <p>For Sam, by OpenAI Codex.</p>
+  <p>There are two pieces here. Each can be played alone. When they play together, the prelude keeps the two outside lines and the fugue takes all three inside. Every note stays in its place.</p>
+  <p>The prelude counts three half notes to a bar. The fugue counts four quarters. Every two bars of the prelude meet three of the fugue.</p>
+  <p>Tap a bar number to hear it. Before the third hearing, the lighter row takes you to the other piece. In <em>Together</em> both rows play the five voices. The arrows move between bar lines.</p>
+  <p><a href="The-Third-Hearing.pdf" target="_blank" rel="noopener">Open the full score</a> · <a href="album.mp3" download="The-Third-Hearing.mp3">Save the recording</a></p>
+  <p class="fine">Piano after Alexander Holm’s <a href="../CREDITS.txt" target="_blank" rel="noopener">Salamander Grand Piano V3</a>, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>. Samples retuned, voiced and mixed for this performance. Set in <a href="../OFL.txt" target="_blank" rel="noopener">Cormorant</a>.</p>
+</dialog>
+
+<dialog id="notes" aria-labelledby="notesTitle">
+  <button class="close" aria-label="Close">×</button>
+  <h2 id="notesTitle">Notebook</h2>
+  <form id="editor">
+    <label id="where" for="remark"></label>
+    <textarea rows="4" id="remark" placeholder="What caught your ear?"></textarea>
+    <div class="actions"><button type="submit">Save note</button><button type="button" id="discard">Cancel</button></div>
+  </form>
+  <section id="journal">
+    <p id="privacy">Your notes stay in this browser. Tap a bar to hear it again.</p>
+    <div id="leaves"></div>
+    <div class="actions"><button id="copy">Copy notes</button><a id="download" download="The-Third-Hearing-Notes.txt">Save text file</a></div>
+  </section>
+</dialog>
+</body>
+</html>
