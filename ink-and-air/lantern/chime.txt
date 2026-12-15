@@ -1,0 +1,15 @@
+# Thirteen strokes. Same notation as folio.txt, now a consort in score order.
+@ The thirteenth hour
+d5/2 a4/2 d5/2 | -/2 e4/2 f#4/2 | f#3/2 a3/4 | d3/2 c#3/2 b2 c#3
+f#5/2 e5/2 d5/2 | a4/3 g4 f#4/2 | d4/2 c#4/2 b3 g3 | d3/2 e3/2 f#3/2
+c#5/4 a4/2 | e4/3 d4 c#4/2 | a3/3 f#3 e3/2 | a2/2 b2/2 c#3 a2
+a5/4 g5/2 | d4 e4 f#4/2 e4/2 | f#3/2 d4/2 a3/2 | d3/2 b2/2 c#3/2
+f#5/2 e5/2 d5/2 | d4/2 a3/3 b3 | a3 g3 e3 f#3 d3/2 | d3/2 c#3/2 b2/2
+~ c#5 b4/2 a#4/2 | g4/2 f#4/2 e4/2 | b3/4 c#4/2 | e3/2 d3/2 f#2/2
+b4/3 c#5 d5 b4 | d4/4 -/2 | f#3/2 e3/2 b3/2 | b2/3 a2 g2/2
+e5/2 d5/2 c5/2 | -/2 b3/2 e4/2 | g3/2 g3/2 e3/2 | c3/2 b2/2 a2/2
+~ b4 a4/2 g4/2 | e4/3 d4 b3/2 | c3 d3 e3 f#3 g3/2 | a2/2 f#2/2 e2 a2
+f#4/2 a4/2 d5/2 | a3/2 d4/2 f#4/2 | d3/2 f#3/2 a3/2 | d2/2 a2/2 c3/2
+g5/3 f#5 e5 d5 | b4/3 a4 g4/2 | d4/2 e4/2 b3/2 | b2/2 c3/2 e3 g2
+c#5/2 d5/2 e5/2 | e4/2 f#4/3 e4 | a3/3 b3 c#4/2 | a2/2 d3/2 a2/2
+d5/6 | f#4/6 | d4/6 | d2/6
