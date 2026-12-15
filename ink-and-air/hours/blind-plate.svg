@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="310" height="152" viewBox="0 0 310 152" fill="none" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+  <!-- The swift. Draw the distant wing first, then fold the nearer
+       scimitar over the shoulder. The light cuts the white throat. -->
+  <g id="swift" stroke="#d5af76" stroke-width=".72">
+    <path fill="#254151" d="M52 63Q54 28 34 9Q68 25 70 57Z"/>
+    <path fill="#608090" stroke="none" d="M68 51Q60 27 38 12Q53 25 57 55Z"/>
+    <path stroke-width=".46" d="M41 15Q55 27 57 53M47 21Q58 34 60 53M50 23Q61 34 63 52M57 31Q63 39 65 51"/>
+    <path fill="#1b3241" d="M86 56.8L79.5 56Q75 49 65 54C50 58 42 76 7 81Q25 81 40.3 77C33 85 21 93 10 97Q35 90 52 79C66 75 69 67 80 59Z"/>
+    <path stroke="none" fill="#618493" d="M75 53Q68 53 62 59L40 77Q27 81 14 81C48 73 60 46 75 53Z"/>
+    <path fill="#e7c991" stroke="none" d="M86 56.8L77 57C72 56 69 58 62 63Q64.4 63.7 66 64Q59 70 57 74Q62 72 70 65Q74 61 80 59Z"/>
+    <path stroke="#90acb1" stroke-width=".52" d="M19 93Q41 84 52 72M29 87Q42 81 47 74M23 79Q44 74 51 68M44 77L50 74M46 78Q53 75 59 69M51 78Q57 75 63 69M57 77Q62 74 67 70"/>
+    <path fill="#102331" stroke="#efcc90" stroke-width=".72" d="M54 71C47 53 22 35 7 29C22 29 56 31 66 55Q64 65 54 71Z"/>
+    <path fill="#668998" stroke="none" d="M11 30C34 30 60 40 65 55C58 55 55 53 53 51Q42 41 11 30Z"/>
+    <path stroke-width=".52" d="M15 31Q49 41 59 58M19 34Q49 45 57 60M27 39Q44 47 55 62M34 45Q47 53 53 64M39 49Q49 57 52 65"/>
+    <path stroke="#b1c1ba" stroke-width=".5" d="M25 32Q45 36 58 48M36 36Q52 41 61 51M49 44Q53 47 59 53M52 48Q55 51 57 54"/>
+    <path stroke="#c49558" stroke-width=".55" d="M57 58Q56 55 60 56Q61 54 64 55M64 58L59 61M64 60L59 63M62 63L58 66"/>
+    <path stroke="#e1c183" stroke-width=".64" d="M67 56Q72 53 75 54M73 61L67 63M71 64L66 66M66 69L63 70"/>
+    <circle cx="75.9" cy="55.5" r="1.15" stroke="none" fill="#f9dea2"/>
+    <circle cx="76" cy="55.6" r=".65" stroke="none" fill="#142837"/>
+  </g>
+  <!-- A deeply cut acanthus, lit from above. -->
+  <g id="frond" fill="#294454" stroke="#a2afac" stroke-width=".64">
+    <path d="M0 0Q2 -5 10 -10Q8 -8 8 -7C15 -13 21 -14 29 -13Q27 -12 26 -11Q34 -12 39 -9Q31 -9 28 -6Q28 -7 30 -9Q24 -4 15 -3L19 -6Q12 -2 7 -2Z"/>
+    <path fill="#6d8991" stroke="none" d="M4 -3Q23 -15 38 -9Q23 -11 4 -3Z"/>
+    <path stroke="#ebb975" stroke-width=".55" fill="none" d="M0 0Q19 -12 38 -9M10 -5L13 -9M14 -6.4L18 -10.6M18 -7.8L23 -11.4M23 -8.6L26 -10.6"/>
+    <path fill="none" stroke-width=".46" d="M9 -3L16 -6M13 -3.4L20 -7M20 -4.9L24 -8M24 -6L27 -8"/>
+  </g>
+  <g id="leaf" stroke="#bf945a" fill="#a47847" stroke-width=".45">
+    <path d="M0 0Q4 -8 15 -4Q8 0 0 0Z"/>
+    <path d="M1 -.2Q8 -4 14 -4" fill="none" stroke="#ffe6ad" stroke-width=".66"/>
+  </g>
+  <g id="bud">
+    <path d="M0 0Q-2 -3 -4 -4Q-2 -9 0 -11Q2 -9 4 -4Q2 -3 0 0Z" stroke="#b79360" stroke-width=".58" fill="#274254"/>
+    <path d="M-4 -4L-7 -6Q-6 0 0 0Q6 0 7 -6L4 -4M0 0Q-3 -6.5 0 -8.5Q3 -6.5 0 0" fill="#d7ab66"/>
+  </g>
+  <g id="shell" transform="translate(155 19)">
+    <path fill="#274452" stroke="#b5905b" stroke-width=".66" d="M0 0Q-8 -1 -15 -5Q-12 -10 -8 -9Q-8 -13 -4 -12Q0 -18 4 -12Q8 -13 8 -9Q12 -10 15 -5Q8 -1 0 0Z"/>
+    <path stroke="#f0cb88" stroke-width=".65" d="M0 0L-8 -9M0 0L-4 -12M0 0L4 -12M0 0L8 -9M-2 -.5L-11 -7M2 -.5L11 -7"/>
+    <path fill="#e6bd7d" d="M0 0Q-3 -11 0 -13Q3 -11 0 0"/>
+  </g>
+  <g id="left">
+    <!-- The ring is left open at the bill and under the shell. -->
+    <path stroke="#d2a66c" stroke-width=".96" d="M145 18A64 59 0 0 0 94 56M92 63A64 59 0 0 0 118 125M124 128Q132 133 145 134"/>
+    <path stroke="#829596" stroke-width=".55" d="M149 22A60 55 0 0 0 105 46M101 52A60 55 0 0 0 132 127M135 128Q144 131 151 131"/>
+    <path stroke="#d3ae72" stroke-width=".62" d="M91 68Q86 98 110 120M99 42Q115 18 139 16"/>
+    <path stroke="#739199" stroke-width=".66" d="M76 44C91 44 101 10 130 12M60 16Q74 24 81 36M62 26L71 39"/>
+    <path fill="#d3ad72" d="M86 47Q95 22 116 16Q101 22 86 47Z"/>
+    <use xlink:href="#frond" transform="translate(81 39) rotate(-48) scale(.91)"/>
+    <use xlink:href="#leaf" transform="translate(89 36) rotate(-27) scale(1 -.88)"/>
+    <use xlink:href="#leaf" transform="translate(97 26) rotate(-60) scale(.84)"/>
+    <use xlink:href="#leaf" transform="translate(108 19) rotate(-29) scale(.88)"/>
+    <path stroke="#dbb97f" stroke-width=".73" d="M83 42C78 27 60 16 71 11C80 7 93 19 100 12M127 10C133 10 137 11 142 15M136 16Q147 14 152 20"/>
+    <use xlink:href="#bud" transform="translate(76 18) rotate(-41) scale(.72)"/>
+    <use xlink:href="#leaf" transform="translate(130 10) rotate(-148) scale(.8)"/>
+    <path stroke="#cfa973" stroke-width=".8" d="M145 134Q112 139 87 113C67 92 54 92 45 103C35 116 50 132 65 126C80 119 78 106 69 105C61 103 56 110 60 115C63 118 68 115 66 112M45 103Q35 110 15 109"/>
+    <path stroke="#8eaaa7" stroke-width=".6" d="M142 138Q112 142 84 115C75 106 76 100 60 100Q40 99 44 117M45 124Q55 136 69 128M35 110Q25 112 19 112"/>
+    <path stroke="#eab978" stroke-width=".62" d="M96 124C73 107 76 132 59 132M76 80C68 67 37 98 24 99M141 142Q127 143 116 140"/>
+    <path stroke="#cfa973" stroke-width=".76" d="M84 111C73 98 71 89 77 82C83 75 89 82 85 86C82 89 79 87 81 85"/>
+    <use xlink:href="#frond" transform="translate(70 93) rotate(184) scale(.99)"/>
+    <use xlink:href="#frond" transform="translate(96 127) rotate(170) scale(.9)"/>
+    <use xlink:href="#frond" transform="translate(52 125) rotate(208) scale(.88 -.88)"/>
+    <use xlink:href="#frond" transform="translate(107 123) rotate(233) scale(.9)"/>
+    <use xlink:href="#leaf" transform="translate(118 136) rotate(165) scale(1.3)"/>
+    <use xlink:href="#leaf" transform="translate(110 134) rotate(197) scale(.82)"/>
+    <use xlink:href="#leaf" transform="translate(49 129) rotate(164) scale(-1.1 -.9)"/>
+    <use xlink:href="#bud" transform="translate(59 118) rotate(-62) scale(.88)"/>
+    <circle cx="66" cy="112" r="1.35" fill="#f2d194"/>
+    <circle cx="81" cy="85" r=".88" fill="#f2d194"/>
+    <circle cx="91.5" cy="59.4" r="1.35" fill="#f2d194"/>
+    <circle cx="61" cy="14" r=".85" fill="#f2d194"/>
+    <circle cx="128" cy="9.8" r="1.25" fill="#f2d194"/>
+    <circle cx="83" cy="49" r=".95" fill="#b9965b"/>
+    <circle cx="13.4" cy="109" r="1.15" fill="#d2b37f"/>
+    <circle cx="8.7" cy="109" r=".65" fill="#89a9b0"/>
+    <use xlink:href="#swift"/>
+  </g>
+</defs>
+<use xlink:href="#left"/>
+<use xlink:href="#left" transform="translate(310) scale(-1 1)"/>
+<use xlink:href="#shell"/>
+<use xlink:href="#shell" transform="translate(0 152) scale(1 -1)"/>
+</svg>
