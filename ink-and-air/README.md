@@ -2,6 +2,8 @@
 
 Two readings of **The Well-Tempered clAIvier**, a branching invention and a chaconne for five choirs. An independent performing edition for Sam.
 
+The latest recital, [Vespers](vespers/), sets the new keyboard Möbius fugue beside a reworking of Pair IX and a closing canon. It includes a listening room, a film and a playing score.
+
 ## Begin
 
 From the repository root on the `ink-and-air` branch, run the command below with Python 3.10 or later. Open `ink-and-air/Ink-and-Air-Live.html` in a desktop browser. You can move that file anywhere. It contains the performances, instruments, pictures and type. No server or network connection is needed.
