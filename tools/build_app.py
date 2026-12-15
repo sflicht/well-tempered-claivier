@@ -10,13 +10,21 @@
 
 What it writes (default output folder _site/, git-ignored):
   index.html, app.js, styles.css   the app (copied from app/; no build step)
+  ribbon.js, theatre.js            the Moebius strip and the Theatre pictures, from the Ink & Air
+                                   edition by OpenAI Codex (loaded only on the pages that use them)
   catalog.json                     groups, pieces, notes, voice counts, durations and, for each
                                    piece, every rendered file with a human label
   scores/<id>.json                 compact score for the in-browser synth and the piano roll (the
                                    same compaction as tools/build_listening_page.py); <id>-earlier
                                    for the earlier version of a recomposed fugue
+  scores/mobius-ribbon.json        the Moebius quartet as the ribbon engraves it (laps, clefs, spellings)
   strips/<id>.json, strips/<id>/   the engraved score strip cut into tiles, with its time_to_x map
   media/<repo path>                the renders, notes and guide, copied (or symlinked with --link)
+
+Rubato clocks: a render `renders/<name>.mp3` may have `renders/<name>.clock.json` beside it,
+{"step_quarters": 0.5, "seconds": [...]}: the audio second at every step of score time (from quarter
+0).  The clock is copied with the MP3 and named in its catalogue entry ("clock"); the app then maps
+audio time and score time through it (playhead, score, seek, cues, Theatre) instead of the tempo map.
 
 Score strips are engraved once by tools/score_strip.py and committed next to the renders, at
 cycle/NN-key/renders/strip-<piece>/strip.png + strip.json (the Möbius extra keeps its own
@@ -47,7 +55,7 @@ from fractions import Fraction  # noqa: E402
 MANIFEST = ROOT / 'cycle' / 'listening-manifest.json'
 GUIDE = 'cycle/LISTENING_GUIDE.md'
 APP_DIR = ROOT / 'app'
-APP_FILES = ['index.html', 'app.js', 'styles.css']
+APP_FILES = ['index.html', 'app.js', 'styles.css', 'ribbon.js', 'theatre.js']
 REPO_URL = 'https://github.com/sflicht/well-tempered-claivier'
 PAGES_LIMIT = 1_000_000_000          # GitHub Pages: a published site may be at most 1 GB
 TEMPERAMENTS = ['equal', 'bach-lehman', 'werckmeister3', 'kirnberger3', 'vallotti', 'meantone']
@@ -117,6 +125,9 @@ EXTRAS = [{
         "The video shows the score folding into a Möbius band as it plays; the walk map shows the "
         "listener's path."),
     'tag': 'extra',
+    'video_offset': 8.0,   # the walk video opens with an 8-second title (tools/render_walk_video.py --intro)
+    # The Moebius strip (app/ribbon.js): the markers where its three laps start, and the coda.
+    'ribbon': {'laps': ['Lap 1', 'Lap 2 (mirror)', 'Stretto'], 'coda': 'Coda'},
 }]
 
 
@@ -275,6 +286,91 @@ def assign_slugs(pieces):
     return by_folder
 
 
+def clock_file(audio: Path):
+    """The rubato clock written next to a render (<name>.clock.json beside <name>.mp3), if there is a
+    valid one: {"step_quarters": > 0, "seconds": [at least two numbers, never decreasing]}."""
+    clock = audio.with_name(media_stem(audio.name)[0] + '.clock.json')
+    if not clock.is_file():
+        return None
+    try:
+        c = json.loads(clock.read_text(encoding='utf-8'))
+        step, secs = float(c['step_quarters']), [float(x) for x in c['seconds']]
+        ok = step > 0 and len(secs) >= 2 and all(b >= a for a, b in zip(secs, secs[1:])) and secs[-1] > secs[0]
+    except (ValueError, KeyError, TypeError):
+        ok = False
+    if not ok:
+        print(f'  warning: {rel(clock)} is not a valid clock (step_quarters, rising seconds); '
+              'the app uses the tempo map instead', file=sys.stderr)
+        return None
+    return clock
+
+
+def subject_of(data):
+    """The score's subject as [[pitch, quarters], ...] (rests left out), or None."""
+    subj = data.get('subject')
+    if not isinstance(subj, list):
+        return None
+    out = [[int(x['p']), round(float(x['d']), 4)] for x in subj if isinstance(x, dict) and x.get('p') is not None]
+    return out or None
+
+
+def ribbon_payload(score_path: str, spec):
+    """What app/ribbon.js engraves on the Moebius strip: the laps (bars where the three laps start, read
+    from the score's markers, and the bar after the end), clefs and spelled notes of each voice, the
+    subject entries (inked red for the subject's length), the coda bar where voices sound the subject's
+    head and its mirror at once, and any B-A-C-H figure lettered under its notes."""
+    data = json.loads((ROOT / score_path).read_text(encoding='utf-8'))
+    meta = data['metadata']
+    meter = meta.get('meter', [4, 4])
+    barq = meter[0] * 4 / meter[1]
+    marks = {m.get('label', ''): float(m['t']) for m in meta.get('markers', [])}
+    voices = [[e for e in v['events'] if e.get('p') is not None] for v in data['voices']]
+    end = max(e['t'] + e['d'] for v in voices for e in v)
+
+    def bar_at(t):
+        b = t / barq
+        if abs(b - round(b)) > 1e-9:
+            raise ValueError(f'{score_path}: ribbon mark at quarter {t} is not on a bar line')
+        return int(round(b)) + 1
+    laps = [bar_at(marks[label]) for label in spec['laps']] + [int(-(-end // barq)) + 1]
+    if len(laps) != 4 or any(b <= a for a, b in zip(laps, laps[1:])):
+        raise ValueError(f'{score_path}: the ribbon needs three laps in order, got bars {laps}')
+    subject = subject_of(data) or []
+    head = subject[:5]
+    sign = lambda x: (x > 0) - (x < 0)  # noqa: E731
+    contour = [sign(b[0] - a[0]) for a, b in zip(head, head[1:])]
+    coda = None
+    if spec.get('coda') in marks and contour:
+        # The head and its (diatonic) mirror: the head's rhythm with its contour or the inverted one.
+        bar = bar_at(marks[spec['coda']])
+        who = []
+        for i, v in enumerate(voices):
+            ns = [e for e in v if e['bar'] == bar][:len(head)]
+            got = [sign(b['p'] - a['p']) for a, b in zip(ns, ns[1:])]
+            if (len(ns) == len(head) and [round(e['d'], 4) for e in ns] == [d for _, d in head]
+                    and (got == contour or got == [-x for x in contour])):
+                who.append(i)
+        coda = {'bar': bar, 'voices': who} if who else None
+    inscriptions = []
+    for i, v in enumerate(voices):
+        for bar in sorted({e['bar'] for e in v}):
+            ps = [e['p'] for e in v if e['bar'] == bar]
+            if len(ps) != 4:
+                continue
+            if [p % 12 for p in ps] == [10, 9, 0, 11]:
+                inscriptions.append({'bar': bar, 'voice': i, 'text': 'BACH', 'mirror': False})
+            elif [b - a for a, b in zip(ps, ps[1:])] == [1, -3, 1]:
+                inscriptions.append({'bar': bar, 'voice': i, 'text': 'HCAB', 'mirror': True})
+    return {
+        'laps': laps, 'barq': barq, 'subject_q': sum(d for _, d in subject) or 8.0, 'coda': coda,
+        'inscriptions': inscriptions,
+        'voices': [{'name': v.get('name', ''), 'clef': v.get('clef', 'treble'),
+                    'events': [{'t': e['t'], 'd': e['d'], 'p': e['p'], **({'spell': e['spell']} if e.get('spell') else {})}
+                               for e in ev]} for v, ev in zip(data['voices'], voices)],
+        'subject_entries': [{'voice': int(x['voice']), 't': float(x['t'])} for x in data.get('subject_entries', [])],
+    }
+
+
 def classify(path: Path, slug: str, siblings: set):
     """Media entry for one rendered file of the piece with this slug."""
     r = rel(path)
@@ -289,6 +385,9 @@ def classify(path: Path, slug: str, siblings: set):
         else:
             label, kind = LABEL_OVERRIDES.get(r) or AUDIO_LABELS.get(variant) or (variant.replace('-', ' ').capitalize(), variant)
             entry.update(label=label, kind=kind)
+            clock = clock_file(path)
+            if clock:
+                entry['clock'] = 'media/' + rel(clock)
         entry['headphones'] = entry['kind'].startswith(('binaural', 'walk'))
     elif typ == 'video':
         entry['label'] = 'Video'
@@ -565,6 +664,8 @@ def build_site(pieces, out: Path, link: bool, exclude_archive: bool):
         data = json.loads((ROOT / p['score']).read_text(encoding='utf-8'))
         c = compact(p['score'], p.get('group_voices', False), p.get('stats_score'))
         c['perf'] = perf_payload(p['score'], p.get('group_voices', False))
+        if subject_of(data):
+            c['subj'] = subject_of(data)
         write_json(out / 'scores' / f'{pid}.json', c)
         stats = c.get('stats') if isinstance(c.get('stats'), dict) else {}
         voices = stats.get('voices') or len(c['voices'])
@@ -573,6 +674,10 @@ def build_site(pieces, out: Path, link: bool, exclude_archive: bool):
         audio, video, images, downloads = split_media(media_of.get(pid, []))
         for e in audio + video + images + downloads:
             media.add(ROOT / e['src'][len('media/'):])
+            if e.get('clock'):
+                media.add(ROOT / e['clock'][len('media/'):])
+            if e['type'] == 'video' and p.get('video_offset'):
+                e['offset'] = p['video_offset']
         rec = {
             'id': pid, 'slug': p['slug'], 'group': p['group'], 'title': title, 'short': short, 'sub': sub,
             'tag': p.get('tag', ''), 'notes': p.get('notes', ''), 'voices': voices,
@@ -593,6 +698,10 @@ def build_site(pieces, out: Path, link: bool, exclude_archive: bool):
                 notes_md = media.add(p['folder'] / cand)
                 break
         rec['notes_md'] = notes_md
+        rec['ribbon'] = None
+        if p.get('ribbon'):
+            write_json(out / 'scores' / f'{pid}-ribbon.json', ribbon_payload(p['score'], p['ribbon']))
+            rec['ribbon'] = f'scores/{pid}-ribbon.json'
         # Strip
         sdir = strip_dir_for(p)
         state, why = states[pid]
@@ -615,6 +724,8 @@ def build_site(pieces, out: Path, link: bool, exclude_archive: bool):
             a_audio, a_video, _, a_down = split_media(entries)
             for e in a_audio + a_video + a_down:
                 media.add(ROOT / e['src'][len('media/'):])
+                if e.get('clock'):
+                    media.add(ROOT / e['clock'][len('media/'):])
             rec['earlier'] = {
                 'score': f'scores/{pid}-earlier.json',
                 'voices': (ac.get('stats') if isinstance(ac.get('stats'), dict) else {}).get('voices') or len(ac['voices']),
