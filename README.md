@@ -17,7 +17,9 @@ still written by hand in its source file.
 **Listen:** the [listening room](https://claude.ai/artifact/BBJMS7b46MiEycNBM24yhB)
 plays every movement in the browser from its score, with historical
 temperaments, voice solo/mute and subject entries marked. Rendered MP3s and
-engraved PDFs are in each pair's `renders/` folder.
+engraved PDFs are in each pair's `renders/` folder. The piano renders are played on a
+recorded Yamaha C5 grand (the Salamander Grand Piano V3 by Alexander Holm, CC BY 3.0; see
+[Recorded grand](#recorded-grand) below).
 [cycle/LISTENING_GUIDE.md](cycle/LISTENING_GUIDE.md) suggests where to start
 and what to listen for in each pair.
 
@@ -25,7 +27,7 @@ and what to listen for in each pair.
 
 A static web app that serves every render, hosted with GitHub Pages at
 <https://sflicht.github.io/well-tempered-claivier/>: the 24 pairs, the appendix and the
-extras with their notes; every MP3 (piano in Bach–Lehman and in equal temperament, meantone,
+extras with their notes; every MP3 (grand piano in Bach–Lehman and in equal temperament, meantone,
 the binaural renders, the Möbius walk and its video) or a live synth in any temperament with
 voices soloed or muted; the engraved score scrolling in time with whatever is playing;
 prelude-then-fugue or whole-cycle play-through with lock-screen controls; the earlier versions
@@ -101,15 +103,18 @@ Briefly:
 
 ```bash
 python3 -m pip install -r requirements.txt   # numpy scipy mido pyfluidsynth
-sudo apt-get install ffmpeg lilypond fluidsynth fluid-soundfont-gm
+sudo apt-get install ffmpeg lilypond fluidsynth fluid-soundfont-gm g++   # g++: the grand's DSP
 
 python3 cycle/02-c-minor/fugue.py                 # rebuild a score from its source
 python3 tools/critic.py cycle/02-c-minor/fugue.json   # check it
 python3 tools/reduce.py cycle/02-c-minor/fugue.json --per beat   # harmonic reduction
 python3 tools/render_music.py cycle/02-c-minor/fugue.json \
-    --output-prefix /tmp/fugue --temperament bach-lehman   # PDF, MIDI, MusicXML, MP3
+    --output-prefix /tmp/fugue --temperament bach-lehman   # PDF, MIDI, MusicXML (+ soundfont MP3)
+python3 tools/render_grand.py cycle/02-c-minor/fugue.json \
+    --output /tmp/fugue.mp3 --temperament bach-lehman      # the recorded grand: MP3 + clock
 python3 tools/render_spatial.py cycle/08-e-flat-minor/fugue.json \
-    --output /tmp/viii-spatial.mp3                 # binaural, voices placed around you
+    --output /tmp/viii-spatial.mp3 --layout score --grand  # binaural, voices placed around you
+python3 tools/render_grand.py --cycle                      # every grand render of the edition
 python3 tools/build_listening_page.py cycle/listening-manifest.json cycle/listening-room.html
 ```
 
@@ -126,12 +131,18 @@ Tools:
   can enter against it.
 - `tools/render_music.py`: LilyPond PDF, MusicXML, MIDI and MP3 in equal,
   Bach–Lehman, Werckmeister III, Kirnberger III, Vallotti or meantone
-  temperament; tempo maps; per-note cents for just intonation.
+  temperament; tempo maps; per-note cents for just intonation. Its MP3 uses
+  the FluidR3 GM soundfont; the edition's piano MP3s now come from
+  `tools/render_grand.py` (below), and render_music.py still makes the MIDI,
+  PDF and MusicXML and the soundfont audio of the pieces the grand does not play.
+- `tools/render_grand.py`: the recorded grand (see below): builds the piece's
+  performance, plays it, masters it and writes the MP3 with its clock sidecar.
 - `tools/render_spatial.py`: binaural render with each voice in its own place
   around the listener (arc, ring, choir, antiphonal or per-voice seats), in a
   moderately dry room so many lines stay distinct; `--program 52` or `53`
   sings every voice with a choir sound, `--instruments` uses each voice's own
-  instrument.
+  instrument, `--grand` plays each voice dry on the recorded grand from the
+  piece's performance (and writes the clock sidecar).
 - `tools/score_strip.py`: the whole score engraved as one long line, with an
   exact time-to-pixel map (`--staff-space-px` fixes the staff size, so a
   25-staff fugue is as legible as a duet); used by the listening app and the
@@ -139,6 +150,59 @@ Tools:
 - `tools/build_app.py`: builds the listening app (see above).
 - `cycle/reference/bach-subjects.md`: Bach's WTC subjects in the project's
   token format, for allusion and combination.
+
+### Recorded grand
+
+The piano MP3s are played on **Salamander Grand Piano V3 by Alexander Holm**, a Yamaha C5
+recorded with two AKG C414 microphones (A/B, about 12 cm above the strings), licensed under
+[Creative Commons Attribution 3.0](https://creativecommons.org/licenses/by/3.0/)
+([library](https://archive.org/details/SalamanderGrandPianoV3),
+[recording notes](https://github.com/sfzinstruments/SalamanderGrandPiano)); 207 of its samples
+(30 keys in minor thirds × 5 velocity layers, key releases, sympathetic resonances, pedal) in
+the MP3 set of [Tone Piano](https://github.com/tambien/Piano). The renderer and the way the
+pieces are played are by **Astra** (OpenAI Codex), who built them for *Cantabile*, the
+grand-piano edition of this cycle on branch `ink-and-air`. Full credits:
+[tools/grand/CREDITS.txt](tools/grand/CREDITS.txt); every grand MP3 carries the sample
+credit in its comment tag.
+
+The pipeline (`python3 tools/render_grand.py SCORE --output OUT.mp3 [--temperament T]`):
+
+1. `tools/grand/perform.py` turns our score into a **performance**: one key stroke per written
+   note, `[attack_s, release_s, key, velocity, cents, instrument, amp, pan, tone, voice,
+   written_onset_q, entry_flag, written_dur_q]`, plus `clock` (seconds at every half quarter).
+   It is a port of Astra's piano path: Ink & Air's `performance.py` (a per-piece desk of pace,
+   detachment and elasticity, local decisions, a bar-level sway of the tempo map, a hairpin
+   after each subject entry) and Cantabile's `reading.py` (hand-drawn phrase curves of touch
+   and pace, breaths before arrivals, balance and hand-overs between parts, slurs where a
+   singer could breathe, leaning on suspensions). Air's own arrangement (inserted and cut
+   notes, new tempo maps, orchestral stops) and its theatre scenes are left out, so the notes
+   are ours; where Air did not rewrite a piece, the clock and attacks are identical to
+   Cantabile's. Astra's pacing makes some takes up to about 11 % shorter (or longer) than the
+   tempo map, so lengths quoted in the pairs' NOTES are the tempo-map lengths.
+2. **Tuning** is exactly that of `render_music.py`: equal temperament + the temperament's
+   offset for the pitch class + the note's `cents`, or the cents alone when the score says
+   `"cents_reference": "equal"` (Fugue XXI); Prelude IX's adaptive just intonation is
+   `prelude.json` in `equal`, its tempered take `prelude-tempered.json` in Bach–Lehman.
+   `tools/test_grand.py` checks every stroke against render_music's own pitch bends. The
+   piano itself is stretch-tuned (A0 about −28 c, C2 −11, A4 0, C6 +8, C7 +24 c); that
+   stretch is kept, but each sampled zone is put back on the smooth curve (`ZONE_CENTS` in
+   `grand.py`, measured by `tools/grand/tuning.py`: C3 was 10 c off, the others up to 4 c).
+3. `tools/grand/grand.py` plays it (velocity layers, damper pedal, sympathetic resonance,
+   key and pedal noises, its own room); one gain per take (RMS of the playing to −22 dBFS,
+   peak ceiling, soft limit), MP3 at 192 kbit/s.
+4. A **clock sidecar** `<name>.clock.json` = `{"step_quarters": 0.5, "seconds": [...]}` next to
+   every grand MP3 (binaural ones too): the time in the MP3 at each half quarter of the score,
+   since the rubato makes audio time differ from tempo-map time; it is the format the
+   listening app follows the score with.
+
+The first run fetches the samples (about 30 MB, SHA-256 checked, from
+raw.githubusercontent.com) into `tools/grand/bank/` and decodes them (about 750 MB, git-ignored;
+`--bank` or `$GRAND_BANK` point elsewhere); `g++` compiles the small DSP library on first use.
+A full piece takes a few seconds; `python3 tools/render_grand.py --cycle` redoes every grand
+render of the edition (`--list` shows the plan) in about two minutes. The grand does not play
+Fugue XX (21 strings), the open scores of Fugues XXI (22 natural-series voices) and XXIV
+(25 parts), or the Möbius string quartet: those keep their soundfont audio, as do the organ,
+choir, harpsichord, string and instrument binaural renders and XXIII's meantone excerpts.
 
 ## History
 
@@ -160,7 +224,9 @@ Earlier material is kept as evidence; none of it is the current edition.
 Borrowed material (Bach's subjects, the Royal Theme, the Goldberg ground,
 *Wachet auf*, the Westminster Quarters, Spem in alium's design) is credited in
 each movement's notes and score labels. No redistribution licence has been
-chosen yet.
+chosen yet. The grand-piano MP3s use the Salamander Grand Piano V3 samples by
+Alexander Holm under CC BY 3.0, which requires that credit wherever they are
+redistributed (see [Recorded grand](#recorded-grand)).
 
 Nobody involved in writing this edition could listen to the renders; checks
 can find mistakes but cannot certify music. The listener's ear decides.
