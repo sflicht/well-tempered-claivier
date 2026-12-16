@@ -34,6 +34,36 @@ prelude-then-fugue or whole-cycle play-through with lock-screen controls; the ea
 of the recomposed fugues; PDF, MIDI and MusicXML downloads. Links such as `#/pair/15/fugue`
 open a piece directly.
 
+From the Ink & Air edition by OpenAI Codex (branch `ink-and-air`), adapted for this app:
+
+- **The Möbius strip** (`app/ribbon.js`, from `ink-and-air/vespers/ribbon.js`): on the Möbius
+  extra's page the quartet is engraved on a lit, turning Möbius band that you can drag and
+  double-tap, with the sounding notes lit. It follows whatever plays: the walk, the strings, the
+  live synth or the video (which stays on the page). It engraves our score
+  (`extras/mobius-fugue/fugue.json`, four clefs including the viola's alto clef); the laps
+  (bars 1, 18, 34, end 45) come from the score's markers, and the coda's head and mirror (bar 43)
+  from its subject.
+- **Theatre** (`app/theatre.js`, from `ink-and-air/stage/theatre.js` with the scenes in
+  `cathedral.js`, `masque.js` and `scala.js`): moving pictures drawn by the voices, a third view
+  beside the score strip and the piano roll on every movement of the 24 pairs, the appendix and the
+  Möbius extra. Atlas and the scenes for Ink & Air's own pieces are not included.
+- **Listening tools** after Ink & Air's player: *Listen for* (the score's marked moments and every
+  subject entry, time-stamped on the recording playing; tap to hear one), *Loop* (four bars from
+  here, or set its start and end; saved passages kept on the device, with export and import as a
+  JSON file), *Find a tune* (3–12 notes, tapped or typed, matched as intervals in any key, inverted
+  or backwards, in the movement or the whole cycle), a level slider per voice in the live synth, and
+  *Export WAV* of the synth's loop or movement (44.1 kHz stereo, rendered offline in the browser).
+  Keys: <kbd>V</kbd> changes the view, <kbd>R</kbd> loops four bars, <kbd>[</kbd>/<kbd>]</kbd> set
+  the loop's start and end.
+
+**Rubato clocks.** A render played with rubato (rather than to the score's tempo map) can have a
+clock beside it: `renders/<name>.clock.json` next to `renders/<name>.mp3`, holding
+`{"step_quarters": 0.5, "seconds": [...]}`, the audio second at every half quarter of score time.
+`tools/build_app.py` copies it into the site and names it in the catalogue; the app then maps audio
+time to score time through it (playhead, scrolling score, seeking, cues, loops, Theatre). Without a
+clock the tempo map is used, as before. `python3 tools/test_app_clocks.py` checks the build side;
+`app/tests/test_app.js` checks the app with a made-up clock.
+
 - `tools/build_app.py` reads `cycle/listening-manifest.json`, scans the render folders and
   writes the site to `_site/` (git-ignored); the page itself is in `app/` (no build step). The
   score strips are engraved once with LilyPond (`python3 tools/build_app.py --strips` redoes
