@@ -1774,7 +1774,7 @@
       const st = $('.status', root);
       if (act && Player.error) st.textContent = Player.error;
       else if (!act && Player.piece && Player.playing) st.innerHTML = `Now playing elsewhere: <a href="${hrefOf(Player.piece, Player.version)}">${esc(pieceLabel(Player.piece))}</a>. Press play to switch to this piece.`;
-      else if (act && Player.resumedAt && !Player.playing) st.innerHTML = `Resuming at ${fmt(Player.resumedAt)}. <button type="button" class="linkish" data-restart>Start from the beginning</button>`;
+      else if (act && Player.resumedAt && !Player.playing) st.innerHTML = `Resuming at ${fmt(Player.tlOf(Player.timing.qOf(Player.resumedAt)))}. <button type="button" class="linkish" data-restart>Start from the beginning</button>`;
       else st.textContent = '';
       const rb = $('[data-restart]', st); if (rb) rb.addEventListener('click', () => { Player.resumedAt = 0; Player.seekScoreSec(0); sync(); });
       syncSynth(); syncLoop();

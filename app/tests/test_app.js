@@ -74,12 +74,22 @@ const ok = (name, cond, detail) => { results.push({ name, ok: !!cond, detail });
   ok('engraved strip shows, with subject-entry labels', strip0.visible && strip0.n > 0 && strip0.labels > 10, strip0);
   // Wait until the media is seekable (on a server without Range support the app swaps in a Blob).
   await page.waitForFunction(() => { const a = document.getElementById('audio'); return a.seekable.length && a.seekable.end(0) > 100 && a.readyState >= 1; }, null, { timeout: 15000 });
+  // Where 60 s of this MP3 is in the score: through its rubato clock (renders/fugue.clock.json) if it
+  // has one, else on the tempo map (bar 19, strip at tx -8700.6; also checked below with the clock removed).
+  const clock60 = await page.evaluate(async () => {
+    const cat = await (await fetch('catalog.json')).json(), e = cat.pieces['fugue-15'].audio.find(a => a.kind === 'piano');
+    if (!e.clock) return null;
+    const c = await (await fetch(e.clock)).json(), S = c.seconds;
+    let k = 0; while (k + 2 < S.length && S[k + 1] <= 60) k++;
+    return { q: (k + (60 - S[k]) / (S[k + 1] - S[k])) * c.step_quarters };
+  });
   await page.evaluate(() => { document.getElementById('audio').currentTime = 60; });
-  await page.waitForFunction(() => /bar 19 · 1:00/.test(document.querySelector('.clock').textContent), null, { timeout: 10000 }).catch(() => {});
+  await page.waitForFunction(() => / · 1:00 \//.test(document.querySelector('.clock').textContent), null, { timeout: 10000 }).catch(() => {});
   await page.waitForTimeout(300);
-  const strip1 = await page.evaluate(() => ({ tr: document.querySelector('.strip-track').style.transform, clock: document.querySelector('.clock').textContent, ct: document.getElementById('audio').currentTime }));
+  const strip1 = await page.evaluate(() => ({ tr: document.querySelector('.strip-track').style.transform, clock: document.querySelector('.clock').textContent, ct: document.getElementById('audio').currentTime, q: +document.querySelector('.score-frame').dataset.q }));
   const tx = parseFloat((strip1.tr.match(/translate3d\(([-\d.]+)px/) || [])[1]);
-  ok('playhead/strip moves when currentTime is set (expected tx -8700.6 at 60 s)', Math.abs(tx - (-8700.6)) < 1.5 && /bar 19/.test(strip1.clock), strip1);
+  if (clock60) ok(`playhead/strip moves when currentTime is set (through the render's clock: 60 s = quarter ${clock60.q.toFixed(2)}, bar ${1 + Math.floor(clock60.q / 4)})`, Math.abs(strip1.q - clock60.q) < 0.02 && new RegExp(`^bar ${1 + Math.floor(clock60.q / 4)} `).test(strip1.clock) && tx < -1000, { strip1, clock60 });
+  else ok('playhead/strip moves when currentTime is set (expected tx -8700.6 at 60 s)', Math.abs(tx - (-8700.6)) < 1.5 && /bar 19/.test(strip1.clock), strip1);
   await page.waitForFunction(() => [...document.querySelectorAll('.tile')].every(i => i.complete && i.naturalWidth > 0));
   await page.screenshot({ path: `${SHOTS}/t-piece-390-60s.png` });
   ok('piece page: no horizontal scroll at 390x844', await noHScroll(page));
@@ -103,20 +113,36 @@ const ok = (name, cond, detail) => { results.push({ name, ok: !!cond, detail });
   await page.waitForTimeout(200);
   const paused = await page.evaluate(() => document.getElementById('audio').paused);
   ok('Space pauses', paused);
+  // The position is kept as score time, so it holds on any render; with a rubato clock the MP3's own
+  // seconds differ from it, so compare where the audio was paused with where it comes back.
+  const pausedAt = await page.evaluate(() => ({ ct: document.getElementById('audio').currentTime, q: +document.querySelector('.score-frame').dataset.q }));
   const saved = await page.evaluate(() => localStorage.getItem('wtc:pos:fugue-15:current'));
   await page.reload();
   await page.waitForFunction(() => document.getElementById('audio').readyState >= 1);
   await page.waitForTimeout(500);
-  const restored = await page.evaluate(() => ({ ct: document.getElementById('audio').currentTime, status: document.querySelector('.status').textContent }));
-  ok('position remembered per piece (localStorage)', saved && Math.abs(restored.ct - parseFloat(saved)) < 1 && /Resuming/.test(restored.status), { saved, restored });
+  const restored = await page.evaluate(() => ({ ct: document.getElementById('audio').currentTime, q: +document.querySelector('.score-frame').dataset.q, status: document.querySelector('.status').textContent }));
+  const said = (restored.status.match(/Resuming at (\d+):(\d\d)/) || []).slice(1).map(Number);
+  ok('position remembered per piece (localStorage): back where it was paused, and the message gives the recording’s time', saved && Math.abs(restored.ct - pausedAt.ct) < 0.15 && Math.abs(restored.q - pausedAt.q) < 0.1 && said.length === 2 && Math.abs(said[0] * 60 + said[1] - Math.floor(restored.ct)) <= 1, { saved, pausedAt, restored });
 
   // Source switch to binaural keeps the position.
+  // (Each render has its own timing, so the kept position is the score's: compare the quarter shown.)
   await page.click('[data-src="binaural"]');
   await page.waitForFunction(() => /fugue-spatial\.mp3|^blob:/.test(document.getElementById('audio').src));
   await page.waitForTimeout(800);
-  const sw = await page.evaluate(() => ({ ct: document.getElementById('audio').currentTime, hint: document.querySelector('.hint').textContent, paused: document.getElementById('audio').paused }));
-  ok('switching to the binaural render keeps the position and shows the headphones hint', Math.abs(sw.ct - restored.ct) < 2 && /headphones/i.test(sw.hint), sw);
+  const sw = await page.evaluate(() => ({ ct: document.getElementById('audio').currentTime, q: +document.querySelector('.score-frame').dataset.q, hint: document.querySelector('.hint').textContent, paused: document.getElementById('audio').paused }));
+  ok('switching to the binaural render keeps the position and shows the headphones hint', Math.abs(sw.q - restored.q) < 0.1 && /headphones/i.test(sw.hint), { sw, restored });
+  // Switching while playing goes on playing, from the same place in the score.
+  await page.click('.player-panel .play-btn');
+  await page.waitForFunction(() => !document.getElementById('audio').paused, null, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(700);
+  const sw1 = await page.evaluate(() => +document.querySelector('.score-frame').dataset.q);
+  await page.click('[data-src="piano"]');
+  await page.waitForTimeout(1500);
+  const sw2 = await page.evaluate(() => ({ q: +document.querySelector('.score-frame').dataset.q, paused: document.getElementById('audio').paused, src: document.getElementById('audio').src }));
+  ok('switching renders while playing keeps playing from the same place', !sw2.paused && sw2.q > sw1 && sw2.q < sw1 + 4, { sw1, sw2 });
   await page.evaluate(() => document.getElementById('audio').pause());
+  await page.click('[data-src="binaural"]');
+  await page.waitForTimeout(300);
 
   // ---------------- Live synth ----------------
   const errsBefore = consoleErrors.length;
@@ -337,6 +363,28 @@ const ok = (name, cond, detail) => { results.push({ name, ok: !!cond, detail });
   await page.screenshot({ path: `${SHOTS}/t-synth-tools-390.png`, fullPage: true });
   await page.click('[data-src="piano"]');
 
+  // ---------------- No clock: the tempo map (Fugue XV's renders with their clocks taken away) ----------------
+  {
+    const nctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await nctx.route('**/catalog.json', async route => {
+      const r = await route.fetch(); const cat = await r.json();
+      cat.pieces['fugue-15'].audio.forEach(e => { delete e.clock; });
+      await route.fulfill({ response: r, json: cat });
+    });
+    const np = await nctx.newPage();
+    np.on('pageerror', e => consoleErrors.push(`${np.url()} :: pageerror ${e.message}`));
+    await np.goto(BASE + '#/pair/15/fugue?src=piano');
+    await np.waitForSelector('.score-frame .tile');
+    await np.waitForFunction(() => { const a = document.getElementById('audio'); return a.seekable.length && a.seekable.end(0) > 100 && a.readyState >= 1; }, null, { timeout: 15000 });
+    await np.evaluate(() => { document.getElementById('audio').currentTime = 60; });
+    await np.waitForFunction(() => /bar 19 · 1:00/.test(document.querySelector('.clock').textContent), null, { timeout: 10000 }).catch(() => {});
+    await np.waitForTimeout(300);
+    const s0 = await np.evaluate(() => ({ tr: document.querySelector('.strip-track').style.transform, clock: document.querySelector('.clock').textContent }));
+    const tx0 = parseFloat((s0.tr.match(/translate3d\(([-\d.]+)px/) || [])[1]);
+    ok('without a clock the tempo map maps the MP3 (tx -8700.6, bar 19 at 60 s)', Math.abs(tx0 - (-8700.6)) < 1.5 && /bar 19/.test(s0.clock), s0);
+    await nctx.close();
+  }
+
   // ---------------- Rubato clock (a synthetic clock on Fugue XV's piano render) ----------------
   {
     const S = []; for (let k = 0; k <= 440; k++) S.push(1 + 0.25 * k + 0.3 * Math.sin(k / 10));   // audio s at each half quarter
@@ -344,6 +392,7 @@ const ok = (name, cond, detail) => { results.push({ name, ok: !!cond, detail });
     const cctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await cctx.route('**/catalog.json', async route => {
       const r = await route.fetch(); const cat = await r.json();
+      cat.pieces['fugue-15'].audio.forEach(e => { delete e.clock; });
       cat.pieces['fugue-15'].audio.find(e => e.kind === 'piano').clock = 'test/fugue-15.clock.json';
       await route.fulfill({ response: r, json: cat });
     });
